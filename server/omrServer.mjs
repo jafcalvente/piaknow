@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import JSZip from 'jszip';
 
 const execFileAsync = promisify(execFile);
 
@@ -30,6 +31,112 @@ export function isAllowedOrigin(origin) {
 export function isPdfBuffer(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 5) return false;
   return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+}
+
+/**
+ * Parses an optional page-range header like "1-7" or "1, 3-5" into safe
+ * Audiveris `-sheets` CLI tokens (e.g. ["1-7"] or ["1", "3-5"]).
+ * Returns:
+ *   - null when empty/unset
+ *   - string[] when valid
+ *   - throws Error with statusCode=400 when malformed
+ */
+export function parseSheetRangeHeader(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') {
+    const err = new Error('El rango de páginas PDF no es válido.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (!/^[0-9,\-\s]+$/.test(trimmed)) {
+    const err = new Error(
+      'Rango de páginas inválido. Usa solo números, comas y guiones (por ejemplo: 1-7 o 1, 3-5).',
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const parts = trimmed
+    .split(/[\s,]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const tokens = [];
+  for (const part of parts) {
+    if (/^\d+$/.test(part)) {
+      const n = Number.parseInt(part, 10);
+      if (n < 1 || n > 500) {
+        const err = new Error('Cada número de página debe estar entre 1 y 500.');
+        err.statusCode = 400;
+        throw err;
+      }
+      tokens.push(String(n));
+    } else if (/^(\d+)-(\d+)$/.test(part)) {
+      const [, startStr, endStr] = part.match(/^(\d+)-(\d+)$/);
+      const start = Number.parseInt(startStr, 10);
+      const end = Number.parseInt(endStr, 10);
+      if (start < 1 || end < 1 || start > end || end > 500) {
+        const err = new Error(`Rango de páginas inválido: "${part}".`);
+        err.statusCode = 400;
+        throw err;
+      }
+      tokens.push(`${start}-${end}`);
+    } else {
+      const err = new Error(`Token de rango de páginas inválido: "${part}".`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  return tokens.length > 0 ? tokens : null;
+}
+
+/**
+ * Inspects an `.omr` ZIP archive produced by Audiveris and classifies which
+ * sheets contain recognized musical systems vs non-music cover/copyright pages.
+ */
+export async function inspectOmrValidSheets(omrSource) {
+  const buffer = Buffer.isBuffer(omrSource) ? omrSource : await fs.readFile(omrSource);
+  const zip = await JSZip.loadAsync(buffer);
+
+  const sheetMap = new Map();
+  for (const [entryName, entry] of Object.entries(zip.files)) {
+    if (entry.dir) continue;
+    const match = entryName.match(/(?:^|\/)sheet#(\d+)\/sheet#(\d+)\.xml$/i);
+    if (match) {
+      const num = Number.parseInt(match[1], 10);
+      if (Number.isFinite(num)) {
+        sheetMap.set(num, entry);
+      }
+    }
+  }
+
+  const totalSheets = Array.from(sheetMap.keys()).sort((a, b) => a - b);
+  const validSheets = [];
+  const skippedSheets = [];
+
+  for (const num of totalSheets) {
+    const entry = sheetMap.get(num);
+    const xml = await entry.async('text');
+    const hasMusicalStructure =
+      /<system\b/i.test(xml) ||
+      /<staff\b/i.test(xml) ||
+      /step="(?:PAGE|RHYTHMS|SCORE)"/i.test(xml);
+    const hasOnlyFailedStep =
+      /No regularly spaced lines found/i.test(xml) ||
+      (/<sheet\b/i.test(xml) && !hasMusicalStructure);
+
+    if (hasMusicalStructure && !hasOnlyFailedStep) {
+      validSheets.push(num);
+    } else {
+      skippedSheets.push(num);
+    }
+  }
+
+  return { totalSheets, validSheets, skippedSheets };
 }
 
 function getCandidateAudiverisPaths() {
@@ -64,10 +171,10 @@ function applyCorsHeaders(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Sheets');
     res.setHeader(
       'Access-Control-Expose-Headers',
-      'X-Omr-Engine, X-Omr-Duration-Ms, Content-Disposition',
+      'X-Omr-Engine, X-Omr-Duration-Ms, X-Omr-Skipped-Sheets, Content-Disposition',
     );
     // Required by Chrome Private Network Access when https://jafcalvente.github.io calls http://127.0.0.1:3001
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
@@ -111,17 +218,22 @@ function readRequestBuffer(req, maxBytes) {
   });
 }
 
-async function collectMusicXmlOutputs(dir) {
+async function collectFilesByExt(dir, exts) {
   const results = [];
-  const entries = await fs.readdir(dir, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return results;
+  }
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      const nested = await collectMusicXmlOutputs(fullPath);
+      const nested = await collectFilesByExt(fullPath, exts);
       results.push(...nested);
     } else if (entry.isFile()) {
       const lower = entry.name.toLowerCase();
-      if (lower.endsWith('.mxl') || lower.endsWith('.musicxml') || lower.endsWith('.xml')) {
+      if (exts.some((ext) => lower.endsWith(ext))) {
         const stat = await fs.stat(fullPath);
         results.push({ path: fullPath, name: entry.name, size: stat.size });
       }
@@ -135,6 +247,50 @@ function sanitizeBaseName(rawName) {
   const base = rawName.replace(/\.pdf$/i, '');
   const clean = base.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
   return clean || 'score';
+}
+
+function formatAudiverisError(err) {
+  if (err && err.killed) {
+    return 'El análisis del PDF superó el tiempo máximo (3 minutos). Prueba indicando solo las páginas con partitura (ej. 1-7).';
+  }
+  const raw = err instanceof Error ? err.message : String(err ?? 'Error desconocido.');
+  const cleanedLines = raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !line.startsWith('Picked up JAVA_TOOL_OPTIONS:') &&
+        !line.startsWith('Command failed:'),
+    );
+  const summary = cleanedLines.slice(-3).join(' · ');
+  return summary || 'Audiveris no pudo procesar este PDF.';
+}
+
+async function runAudiveris(binPath, args) {
+  return execFileAsync(binPath, args, {
+    timeout: OMR_TIMEOUT_MS,
+    maxBuffer: 16 * 1024 * 1024,
+    env: {
+      ...process.env,
+      JAVA_TOOL_OPTIONS: [
+        process.env.JAVA_TOOL_OPTIONS ?? '',
+        '-Djava.awt.headless=true',
+      ]
+        .join(' ')
+        .trim(),
+    },
+  });
+}
+
+function pickBestMusicXml(outputs) {
+  outputs.sort((a, b) => {
+    const aMxl = a.name.toLowerCase().endsWith('.mxl') ? 1 : 0;
+    const bMxl = b.name.toLowerCase().endsWith('.mxl') ? 1 : 0;
+    if (aMxl !== bMxl) return bMxl - aMxl;
+    return b.size - a.size;
+  });
+  return outputs[0] ?? null;
 }
 
 export function createOmrServer(options = {}) {
@@ -178,6 +334,16 @@ export function createOmrServer(options = {}) {
         return;
       }
 
+      let requestedSheets = null;
+      try {
+        requestedSheets = parseSheetRangeHeader(req.headers['x-sheets']);
+      } catch (err) {
+        sendJson(res, 400, {
+          error: err instanceof Error ? err.message : 'Rango de páginas inválido.',
+        });
+        return;
+      }
+
       let bodyBuffer;
       try {
         bodyBuffer = await readRequestBuffer(req, MAX_PDF_BYTES);
@@ -211,50 +377,106 @@ export function createOmrServer(options = {}) {
 
       let tempDir = null;
       const startedAt = Date.now();
+      let skippedSheets = [];
+
       try {
         tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'piaknow-omr-'));
         const inputPdfPath = path.join(tempDir, `${baseName}.pdf`);
-        const outDir = path.join(tempDir, 'out');
-        await fs.mkdir(outDir, { recursive: true });
+        const outDir1 = path.join(tempDir, 'out1');
+        await fs.mkdir(outDir1, { recursive: true });
         await fs.writeFile(inputPdfPath, bodyBuffer);
 
-        await execFileAsync(
-          binPath,
-          ['-batch', '-export', '-output', outDir, inputPdfPath],
-          {
-            timeout: OMR_TIMEOUT_MS,
-            maxBuffer: 16 * 1024 * 1024,
-            env: {
-              ...process.env,
-              // Ensure headless JVM execution without Dock icon stealing focus on macOS
-              JAVA_TOOL_OPTIONS: [
-                process.env.JAVA_TOOL_OPTIONS ?? '',
-                '-Djava.awt.headless=true',
-              ]
-                .join(' ')
-                .trim(),
-            },
-          },
-        );
+        const pass1Args = [
+          '-batch',
+          ...(requestedSheets ? ['-sheets', ...requestedSheets] : []),
+          '-export',
+          '-output',
+          outDir1,
+          inputPdfPath,
+        ];
 
-        const outputs = await collectMusicXmlOutputs(outDir);
-        if (outputs.length === 0) {
-          sendJson(res, 422, {
-            error:
-              'Audiveris no pudo extraer ninguna partitura MusicXML legible de este PDF.',
-          });
+        let pass1Error = null;
+        try {
+          await runAudiveris(binPath, pass1Args);
+        } catch (err) {
+          pass1Error = err;
+        }
+
+        let outputs = await collectFilesByExt(outDir1, ['.mxl', '.musicxml', '.xml']);
+
+        // Automatic recovery for PDFs containing non-music cover/copyright pages
+        if (outputs.length === 0 && !requestedSheets) {
+          const omrFiles = await collectFilesByExt(outDir1, ['.omr']);
+          if (omrFiles.length > 0) {
+            const omrPath = omrFiles[0].path;
+            const inspection = await inspectOmrValidSheets(omrPath);
+
+            if (inspection.validSheets.length > 0 && inspection.skippedSheets.length > 0) {
+              skippedSheets = inspection.skippedSheets;
+              const sheetTokens = inspection.validSheets.map(String);
+
+              // Pass 2a (fast): try exporting only valid sheets from the already-transcribed .omr
+              const outDir2 = path.join(tempDir, 'out2');
+              await fs.mkdir(outDir2, { recursive: true });
+              try {
+                await runAudiveris(binPath, [
+                  '-batch',
+                  '-sheets',
+                  ...sheetTokens,
+                  '-export',
+                  '-output',
+                  outDir2,
+                  omrPath,
+                ]);
+                outputs = await collectFilesByExt(outDir2, ['.mxl', '.musicxml', '.xml']);
+              } catch {
+                outputs = [];
+              }
+
+              // Pass 2b (guaranteed fallback): re-run directly on input PDF excluding invalid pages
+              if (outputs.length === 0) {
+                const outDir3 = path.join(tempDir, 'out3');
+                await fs.mkdir(outDir3, { recursive: true });
+                try {
+                  await runAudiveris(binPath, [
+                    '-batch',
+                    '-sheets',
+                    ...sheetTokens,
+                    '-export',
+                    '-output',
+                    outDir3,
+                    inputPdfPath,
+                  ]);
+                  outputs = await collectFilesByExt(outDir3, ['.mxl', '.musicxml', '.xml']);
+                } catch (err) {
+                  pass1Error = err;
+                }
+              }
+            } else if (inspection.totalSheets.length > 0 && inspection.validSheets.length === 0) {
+              sendJson(res, 422, {
+                error:
+                  'No se detectaron pentagramas en ninguna página de este PDF. Verifica que sea una partitura impresa legible.',
+              });
+              return;
+            }
+          }
+        }
+
+        const chosen = pickBestMusicXml(outputs);
+        if (!chosen) {
+          if (pass1Error) {
+            sendJson(res, 500, {
+              error: `Error al convertir PDF: ${formatAudiverisError(pass1Error)}`,
+            });
+          } else {
+            sendJson(res, 422, {
+              error:
+                'Audiveris no pudo extraer ninguna partitura MusicXML legible de este PDF. Prueba indicando el rango exacto de páginas con música (ej. 1-7).',
+            });
+          }
           return;
         }
 
-        // Prefer .mxl files and choose the largest output (full score vs movement fragments)
-        outputs.sort((a, b) => {
-          const aMxl = a.name.toLowerCase().endsWith('.mxl') ? 1 : 0;
-          const bMxl = b.name.toLowerCase().endsWith('.mxl') ? 1 : 0;
-          if (aMxl !== bMxl) return bMxl - aMxl;
-          return b.size - a.size;
-        });
-
-        const chosen = outputs[0];
         const fileBytes = await fs.readFile(chosen.path);
         const durationMs = Date.now() - startedAt;
         const isMxl = chosen.name.toLowerCase().endsWith('.mxl');
@@ -272,15 +494,14 @@ export function createOmrServer(options = {}) {
         );
         res.setHeader('X-Omr-Engine', 'audiveris');
         res.setHeader('X-Omr-Duration-Ms', String(durationMs));
+        if (skippedSheets.length > 0) {
+          res.setHeader('X-Omr-Skipped-Sheets', skippedSheets.join(','));
+        }
         res.end(fileBytes);
       } catch (err) {
-        const message =
-          err && err.killed
-            ? 'El análisis del PDF superó el tiempo máximo (3 minutos).'
-            : err instanceof Error
-              ? err.message
-              : 'Error ejecutando Audiveris.';
-        sendJson(res, 500, { error: `Error al convertir PDF: ${message}` });
+        sendJson(res, 500, {
+          error: `Error al convertir PDF: ${formatAudiverisError(err)}`,
+        });
       } finally {
         if (tempDir) {
           await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});

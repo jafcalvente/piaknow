@@ -41,19 +41,31 @@ export async function checkOmrHealth(
   }
 }
 
+export interface ConvertPdfOptions {
+  baseUrl?: string;
+  sheets?: string;
+}
+
 export async function convertPdfViaLocalOmr(
   file: File,
-  baseUrl: string = DEFAULT_OMR_URL,
-): Promise<{ xmlText: string; durationMs: number | null }> {
+  options: ConvertPdfOptions = {},
+): Promise<{ xmlText: string; durationMs: number | null; skippedSheets: number[] }> {
+  const baseUrl = options.baseUrl ?? DEFAULT_OMR_URL;
+  const trimmedSheets = options.sheets?.trim() ?? '';
   const buffer = await file.arrayBuffer();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/pdf',
+    'X-Filename': encodeURIComponent(file.name),
+  };
+  if (trimmedSheets) {
+    headers['X-Sheets'] = trimmedSheets;
+  }
+
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/api/omr`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-Filename': encodeURIComponent(file.name),
-      },
+      headers,
       body: buffer,
     });
   } catch {
@@ -75,6 +87,11 @@ export async function convertPdfViaLocalOmr(
 
   const durationHeader = res.headers.get('X-Omr-Duration-Ms');
   const durationMs = durationHeader ? Number.parseInt(durationHeader, 10) : null;
+  const skippedHeader = res.headers.get('X-Omr-Skipped-Sheets') ?? '';
+  const skippedSheets = skippedHeader
+    .split(',')
+    .map((s) => Number.parseInt(s.trim(), 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
   const contentType = (res.headers.get('Content-Type') ?? '').toLowerCase();
   const outBuffer = await res.arrayBuffer();
 
@@ -84,13 +101,18 @@ export async function convertPdfViaLocalOmr(
 
   if (isZip || contentType.includes('recordare.musicxml')) {
     const xmlText = await extractMusicXmlFromMxl(outBuffer);
-    return { xmlText, durationMs: Number.isFinite(durationMs) ? durationMs : null };
+    return {
+      xmlText,
+      durationMs: Number.isFinite(durationMs) ? durationMs : null,
+      skippedSheets,
+    };
   }
 
   const decoder = new TextDecoder('utf-8');
   return {
     xmlText: decoder.decode(outBuffer),
     durationMs: Number.isFinite(durationMs) ? durationMs : null,
+    skippedSheets,
   };
 }
 

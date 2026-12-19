@@ -3,12 +3,16 @@ import { FileMusic, RefreshCw, Upload, X } from 'lucide-react';
 import { checkOmrHealth, type OmrHealthStatus } from '../music/pdfOmrClient';
 import { BUILT_IN_SCORES } from '../samples/builtInScores';
 
+interface ImportFileOptions {
+  sheets?: string;
+}
+
 interface ImportModalProps {
   open: boolean;
   onClose: () => void;
   activeScoreId: string;
   onSelectBuiltIn: (id: string) => void;
-  onImportFile: (file: File) => Promise<void>;
+  onImportFile: (file: File, options?: ImportFileOptions) => Promise<void>;
 }
 
 /**
@@ -55,6 +59,7 @@ export function ImportModal({
   const [error, setError] = useState<string | null>(null);
   const [omrStatus, setOmrStatus] = useState<OmrHealthStatus | null>(null);
   const [checkingOmr, setCheckingOmr] = useState(false);
+  const [pdfSheets, setPdfSheets] = useState('');
 
   const refreshOmrStatus = useCallback(async () => {
     setCheckingOmr(true);
@@ -98,7 +103,7 @@ export function ImportModal({
     setImporting(true);
     setImportingPdf(isPdf);
     try {
-      await onImportFile(file);
+      await onImportFile(file, isPdf && pdfSheets.trim() ? { sheets: pdfSheets.trim() } : undefined);
       dialogRef.current?.close();
     } catch (err) {
       setError(
@@ -186,9 +191,8 @@ export function ImportModal({
             className="info-callout"
             style={{
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.6rem',
+              flexDirection: 'column',
+              gap: '0.55rem',
               borderColor:
                 omrStatus?.online && omrStatus?.available
                   ? 'rgba(52, 211, 153, 0.45)'
@@ -201,32 +205,74 @@ export function ImportModal({
                 omrStatus?.online && omrStatus?.available ? '#a7f3d0' : undefined,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span
-                className={`dot-indicator ${omrStatus?.online && omrStatus?.available ? 'connected' : ''}`}
-                aria-hidden="true"
-              />
-              <span>
-                {checkingOmr
-                  ? 'Comprobando motor PDF local (127.0.0.1:3001)…'
-                  : omrStatus?.online && omrStatus?.available
-                    ? 'Motor PDF local (Audiveris) listo en tu Mac.'
-                    : omrStatus?.online && !omrStatus?.available
-                      ? 'Servidor OMR activo, pero Audiveris no está instalado en /Applications.'
-                      : 'Motor PDF local apagado — ejecuta npm run omr-server en tu Mac para convertir PDFs.'}
-              </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span
+                  className={`dot-indicator ${omrStatus?.online && omrStatus?.available ? 'connected' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {checkingOmr
+                    ? 'Comprobando motor PDF local (127.0.0.1:3001)…'
+                    : omrStatus?.online && omrStatus?.available
+                      ? 'Motor PDF local (Audiveris) listo en tu Mac.'
+                      : omrStatus?.online && !omrStatus?.available
+                        ? 'Servidor OMR activo, pero Audiveris no está instalado en /Applications.'
+                        : 'Motor PDF local apagado — ejecuta npm run omr-server en tu Mac para convertir PDFs.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                style={{ height: '26px', fontSize: '0.7rem', flexShrink: 0 }}
+                onClick={() => void refreshOmrStatus()}
+                disabled={checkingOmr}
+                title="Volver a comprobar el servidor PDF local"
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                Reintentar
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn"
-              style={{ height: '26px', fontSize: '0.7rem', flexShrink: 0 }}
-              onClick={() => void refreshOmrStatus()}
-              disabled={checkingOmr}
-              title="Volver a comprobar el servidor PDF local"
-            >
-              <RefreshCw size={12} aria-hidden="true" />
-              Reintentar
-            </button>
+
+            {omrStatus?.online && omrStatus?.available && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.55rem',
+                  flexWrap: 'wrap',
+                  paddingTop: '0.35rem',
+                  borderTop: '1px solid rgba(52, 211, 153, 0.25)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <label htmlFor="pdf-sheets-input" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                  Páginas PDF (opcional, ej. <code>1-7</code>):
+                </label>
+                <input
+                  id="pdf-sheets-input"
+                  type="text"
+                  value={pdfSheets}
+                  onChange={(e) => setPdfSheets(e.target.value)}
+                  placeholder="Automático"
+                  disabled={importing}
+                  style={{
+                    width: '108px',
+                    height: '26px',
+                    padding: '0 0.45rem',
+                    borderRadius: '5px',
+                    border: '1px solid var(--border-strong)',
+                    background: 'var(--bg-app)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.75rem',
+                    fontFamily: 'var(--font-mono)',
+                  }}
+                />
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                  Si lo dejas vacío, PiaKnow omite automáticamente portadas sin pentagramas.
+                </span>
+              </div>
+            )}
           </div>
 
           <div>

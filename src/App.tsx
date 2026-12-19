@@ -61,6 +61,7 @@ export default function App() {
   const [showSheetMusic, setShowSheetMusic] = useState<boolean>(true);
   const [importOpen, setImportOpen] = useState<boolean>(false);
   const [midiOpen, setMidiOpen] = useState<boolean>(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
   // Audio status
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => pianoAudio.getStatus());
@@ -211,6 +212,7 @@ export default function App() {
 
   const handleSelectScore = useCallback(
     (id: string) => {
+      setPdfNotice(null);
       const custom = customScores.find((s) => s.id === id);
       if (custom) {
         loadScore(custom);
@@ -222,17 +224,23 @@ export default function App() {
   );
 
   const handleImportFile = useCallback(
-    async (file: File) => {
+    async (file: File, options?: { sheets?: string }) => {
       const lower = file.name.toLowerCase();
       const baseTitle = file.name.replace(/\.[^.]+$/, '');
       let parsed: ParsedScore;
+      let notice: string | null = null;
 
       if (lower.endsWith('.pdf')) {
-        const { xmlText } = await convertPdfViaLocalOmr(file);
+        const { xmlText, skippedSheets } = await convertPdfViaLocalOmr(file, {
+          sheets: options?.sheets,
+        });
         parsed = {
           ...parseMusicXml(xmlText, { fallbackTitle: baseTitle }),
           sourceFormat: 'pdf',
         };
+        if (skippedSheets.length > 0) {
+          notice = `PDF convertido (página(s) sin pentagramas omitidas: ${skippedSheets.join(', ')})`;
+        }
       } else if (lower.endsWith('.mxl')) {
         const buffer = await file.arrayBuffer();
         const xmlText = await extractMusicXmlFromMxl(buffer);
@@ -259,6 +267,7 @@ export default function App() {
       }
 
       setCustomScores((prev) => [parsed, ...prev]);
+      setPdfNotice(notice);
       loadScore(parsed);
     },
     [loadScore],
@@ -609,9 +618,14 @@ export default function App() {
             </div>
           )}
 
-          {activeScore.strippedNonPianoParts && (
+          {(pdfNotice || activeScore.strippedNonPianoParts) && (
             <div className="strip-toast" role="status">
-              Modo solo piano: se omitieron pistas de voz/guitarra.
+              {pdfNotice
+                ? pdfNotice
+                : 'Modo solo piano: se omitieron pistas de voz/guitarra.'}
+              {pdfNotice && activeScore.strippedNonPianoParts
+                ? ' · Modo solo piano activo.'
+                : ''}
             </div>
           )}
 
