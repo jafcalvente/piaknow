@@ -10,8 +10,15 @@ import type {
   ParsedScore,
 } from '../types/music';
 
+interface ScoreEntry {
+  id: string;
+  title: string;
+  composer: string;
+}
+
 interface HeaderBarProps {
-  scores: Array<{ id: string; title: string; composer: string }>;
+  builtInScores: ScoreEntry[];
+  savedScores: ScoreEntry[];
   activeScore: ParsedScore;
   onSelectScore: (id: string) => void;
   onOpenImport: () => void;
@@ -27,7 +34,8 @@ interface HeaderBarProps {
 }
 
 export function HeaderBar({
-  scores,
+  builtInScores,
+  savedScores,
   activeScore,
   onSelectScore,
   onOpenImport,
@@ -65,11 +73,22 @@ export function HeaderBar({
           value={activeScore.id}
           onChange={(e) => onSelectScore(e.target.value)}
         >
-          {scores.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title} — {s.composer}
-            </option>
-          ))}
+          {savedScores.length > 0 && (
+            <optgroup label="Mi biblioteca (este dispositivo)">
+              {savedScores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} — {s.composer}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          <optgroup label="Biblioteca integrada">
+            {builtInScores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title} — {s.composer}
+              </option>
+            ))}
+          </optgroup>
         </select>
 
         <button

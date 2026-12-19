@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileMusic, RefreshCw, Upload, X } from 'lucide-react';
-import { checkOmrHealth, type OmrHealthStatus } from '../music/pdfOmrClient';
+import { Download, FileMusic, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { checkOmrHealth, downloadCleanedMxl, type OmrHealthStatus } from '../music/pdfOmrClient';
 import { BUILT_IN_SCORES } from '../samples/builtInScores';
+import type { ParsedScore } from '../types/music';
 
 interface ImportFileOptions {
   sheets?: string;
@@ -11,6 +12,9 @@ interface ImportModalProps {
   open: boolean;
   onClose: () => void;
   activeScoreId: string;
+  savedScores: ParsedScore[];
+  onSelectSaved: (id: string) => void;
+  onDeleteSaved: (id: string) => void;
   onSelectBuiltIn: (id: string) => void;
   onImportFile: (file: File, options?: ImportFileOptions) => Promise<void>;
 }
@@ -48,6 +52,9 @@ export function ImportModal({
   open,
   onClose,
   activeScoreId,
+  savedScores,
+  onSelectSaved,
+  onDeleteSaved,
   onSelectBuiltIn,
   onImportFile,
 }: ImportModalProps) {
@@ -175,7 +182,7 @@ export function ImportModal({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.xml,.musicxml,.mxl,.mid,.midi"
+              accept=".pdf,.xml,.musicxml,.mxl,.mid,.midi,application/pdf,application/xml,text/xml,application/zip,application/octet-stream,audio/midi"
               style={{ display: 'none' }}
               disabled={importing}
               onChange={(e) => {
@@ -273,6 +280,88 @@ export function ImportModal({
                 </span>
               </div>
             )}
+          </div>
+
+          {savedScores.length > 0 && (
+            <div>
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--hit-color)',
+                  marginBottom: '0.5rem',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                Mi biblioteca (guardadas en este dispositivo · {savedScores.length})
+              </div>
+              <div className="library-grid">
+                {savedScores.map((item) => {
+                  const fmt =
+                    item.sourceFormat === 'pdf'
+                      ? 'PDF'
+                      : item.sourceFormat === 'midi'
+                        ? 'MIDI'
+                        : 'MusicXML';
+                  return (
+                    <div
+                      key={item.id}
+                      className={`library-card saved-card ${item.id === activeScoreId ? 'active' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="library-card-main"
+                        onClick={() => {
+                          onSelectSaved(item.id);
+                          dialogRef.current?.close();
+                        }}
+                      >
+                        <span className="library-card-title">{item.title}</span>
+                        <span className="library-card-sub">{item.composer}</span>
+                        <span className="library-card-sub" style={{ color: 'var(--hit-color)' }}>
+                          {fmt} · {item.measures.length} compases
+                        </span>
+                      </button>
+                      <div className="library-card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-icon"
+                          style={{ width: '28px', height: '28px' }}
+                          aria-label={`Descargar ${item.title} en .mxl`}
+                          title="Descargar .mxl para pasarlo a tu tablet"
+                          onClick={() => void downloadCleanedMxl(item)}
+                        >
+                          <Download size={13} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-icon btn-danger-ghost"
+                          style={{ width: '28px', height: '28px' }}
+                          aria-label={`Eliminar ${item.title}`}
+                          title="Eliminar de este dispositivo"
+                          onClick={() => onDeleteSaved(item.id)}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div
+            style={{
+              fontSize: '0.73rem',
+              color: 'var(--text-secondary)',
+              lineHeight: 1.4,
+            }}
+          >
+            Las partituras que importes se guardan de forma privada en este navegador (no se suben a
+            GitHub). Para llevar una canción a tu tablet junto al piano, pulsa{' '}
+            <strong>Descargar .mxl</strong> e impórtala una vez en la tablet.
           </div>
 
           <div>

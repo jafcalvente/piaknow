@@ -36,6 +36,13 @@ import {
   KAWAI_MIN_MIDI,
 } from './music/pianoLayout';
 import { BUILT_IN_SCORES } from './samples/builtInScores';
+import {
+  deleteScoreFromLibrary,
+  loadSavedScores,
+  loadUiPrefs,
+  saveScoreToLibrary,
+  saveUiPrefs,
+} from './storage/libraryStore';
 import type {
   AudioStatus,
   Hand,
@@ -55,10 +62,17 @@ export default function App() {
   const [customScores, setCustomScores] = useState<ParsedScore[]>([]);
   const [activeScore, setActiveScore] = useState<ParsedScore>(() => parseBuiltIn('fur-elise'));
 
-  // View & preferences
-  const [noteNamingMode, setNoteNamingMode] = useState<NoteNamingMode>('solfege');
-  const [keyboardViewMode, setKeyboardViewMode] = useState<KeyboardViewMode>('full88');
-  const [showSheetMusic, setShowSheetMusic] = useState<boolean>(true);
+  // View & preferences (persisted locally per device)
+  const initialPrefs = useMemo(() => loadUiPrefs(), []);
+  const [noteNamingMode, setNoteNamingMode] = useState<NoteNamingMode>(
+    initialPrefs.noteNamingMode ?? 'solfege',
+  );
+  const [keyboardViewMode, setKeyboardViewMode] = useState<KeyboardViewMode>(
+    initialPrefs.keyboardViewMode ?? 'full88',
+  );
+  const [showSheetMusic, setShowSheetMusic] = useState<boolean>(
+    initialPrefs.showSheetMusic ?? true,
+  );
   const [importOpen, setImportOpen] = useState<boolean>(false);
   const [midiOpen, setMidiOpen] = useState<boolean>(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
@@ -139,13 +153,33 @@ export default function App() {
     return computePianoLayout(range.minMidi, range.maxMidi);
   }, [keyboardViewMode, activeScore.minMidi, activeScore.maxMidi]);
 
-  const allScoreEntries = useMemo(
-    () => [
-      ...BUILT_IN_SCORES.map((s) => ({ id: s.id, title: s.title, composer: s.composer })),
-      ...customScores.map((s) => ({ id: s.id, title: s.title, composer: s.composer })),
-    ],
+  const builtInEntries = useMemo(
+    () => BUILT_IN_SCORES.map((s) => ({ id: s.id, title: s.title, composer: s.composer })),
+    [],
+  );
+
+  const savedEntries = useMemo(
+    () => customScores.map((s) => ({ id: s.id, title: s.title, composer: s.composer })),
     [customScores],
   );
+
+  // Hydrate persistent personal library from IndexedDB on mount
+  useEffect(() => {
+    let cancelled = false;
+    void loadSavedScores().then((scores) => {
+      if (!cancelled && scores.length > 0) {
+        setCustomScores(scores);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persist lightweight UI preferences
+  useEffect(() => {
+    saveUiPrefs({ noteNamingMode, keyboardViewMode, showSheetMusic });
+  }, [noteNamingMode, keyboardViewMode, showSheetMusic]);
 
   // Subscribe to piano audio status
   useEffect(() => {
@@ -266,9 +300,22 @@ export default function App() {
         );
       }
 
-      setCustomScores((prev) => [parsed, ...prev]);
-      setPdfNotice(notice);
+      setCustomScores((prev) => [parsed, ...prev.filter((s) => s.id !== parsed.id)]);
+      await saveScoreToLibrary(parsed);
+      setPdfNotice(notice ?? `Guardada en "Mi biblioteca" de este dispositivo.`);
       loadScore(parsed);
+    },
+    [loadScore],
+  );
+
+  const handleDeleteSavedScore = useCallback(
+    (id: string) => {
+      void deleteScoreFromLibrary(id);
+      setCustomScores((prev) => prev.filter((s) => s.id !== id));
+      if (scoreRef.current.id === id) {
+        setPdfNotice(null);
+        loadScore(parseBuiltIn('fur-elise'));
+      }
     },
     [loadScore],
   );
@@ -581,7 +628,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <HeaderBar
-        scores={allScoreEntries}
+        builtInScores={builtInEntries}
+        savedScores={savedEntries}
         activeScore={activeScore}
         onSelectScore={handleSelectScore}
         onOpenImport={() => setImportOpen(true)}
@@ -730,6 +778,9 @@ export default function App() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         activeScoreId={activeScore.id}
+        savedScores={customScores}
+        onSelectSaved={handleSelectScore}
+        onDeleteSaved={handleDeleteSavedScore}
         onSelectBuiltIn={handleSelectScore}
         onImportFile={handleImportFile}
       />
