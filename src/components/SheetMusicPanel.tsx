@@ -1,0 +1,319 @@
+import { useEffect, useRef, useState } from 'react';
+import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { ChevronDown, ChevronUp, Info, ZoomIn, ZoomOut } from 'lucide-react';
+import type { MeasureInfo, ParsedScore } from '../types/music';
+
+interface SheetMusicPanelProps {
+  score: ParsedScore;
+  currentTimeRef: React.MutableRefObject<number>;
+  isPlaying: boolean;
+  onToggleCollapse: () => void;
+}
+
+interface CursorStepEntry {
+  timeSec: number;
+  stepIndex: number;
+}
+
+/**
+ * Computes a linear mapping from OSMD cursor step index to playback time (seconds)
+ * by walking the cursor iterator once after rendering.
+ */
+function buildCursorTimeline(
+  osmd: OpenSheetMusicDisplay,
+  measures: MeasureInfo[],
+): CursorStepEntry[] {
+  const entries: CursorStepEntry[] = [];
+  const cursor = osmd.cursor;
+  if (!cursor) return entries;
+
+  cursor.reset();
+  let stepIndex = 0;
+  const maxSteps = 8000;
+
+  while (!cursor.Iterator.EndReached && stepIndex < maxSteps) {
+    const it = cursor.Iterator;
+    const measureIdx = it.CurrentMeasureIndex;
+    const m = measures[measureIdx];
+
+    let timeSec = 0;
+    if (m) {
+      const mStartFrac = it.CurrentMeasure?.AbsoluteTimestamp?.RealValue ?? 0;
+      const curFrac = it.currentTimeStamp?.RealValue ?? mStartFrac;
+      const relQuarter = Math.max(0, (curFrac - mStartFrac) * 4);
+      const secondsPerQuarter = 60 / Math.max(20, m.tempoBpm);
+      timeSec = Math.min(m.endTime, m.startTime + relQuarter * secondsPerQuarter);
+    }
+
+    entries.push({ timeSec, stepIndex });
+    cursor.next();
+    stepIndex += 1;
+  }
+
+  cursor.reset();
+  return entries;
+}
+
+export function SheetMusicPanel({
+  score,
+  currentTimeRef,
+  isPlaying,
+  onToggleCollapse,
+}: SheetMusicPanelProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
+  const timelineRef = useRef<CursorStepEntry[]>([]);
+  const lastStepRef = useRef<number>(-1);
+  const [zoom, setZoom] = useState<number>(0.78);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    lastStepRef.current = -1;
+    timelineRef.current = [];
+
+    // Ensure clean container for StrictMode double-mount
+    container.innerHTML = '';
+
+    const osmd = new OpenSheetMusicDisplay(container, {
+      backend: 'svg',
+      autoResize: true,
+      drawTitle: false,
+      drawSubtitle: false,
+      drawComposer: false,
+      drawLyricist: false,
+      drawPartNames: false,
+      drawPartAbbreviations: false,
+      drawMetronomeMarks: true,
+      followCursor: false,
+      cursorsOptions: [
+        {
+          type: 3, // thin vertical/note highlight cursor
+          color: '#0ea5e9',
+          alpha: 0.32,
+          follow: false,
+        },
+      ],
+    });
+    osmdRef.current = osmd;
+
+    osmd
+      .load(score.musicXml)
+      .then(() => {
+        if (cancelled) return;
+        osmd.Zoom = zoom;
+        osmd.render();
+        osmd.cursor.show();
+        timelineRef.current = buildCursorTimeline(osmd, score.measures);
+        lastStepRef.current = 0;
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err instanceof Error
+            ? `No se pudo renderizar la partitura: ${err.message}`
+            : 'No se pudo renderizar la partitura.',
+        );
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      try {
+        osmd.clear();
+      } catch {
+        // Ignore cleanup errors
+      }
+      if (osmdRef.current === osmd) {
+        osmdRef.current = null;
+      }
+      container.innerHTML = '';
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [score.id, score.musicXml]);
+
+  // Re-render smoothly on zoom change
+  useEffect(() => {
+    const osmd = osmdRef.current;
+    if (!osmd || loading || error) return;
+    try {
+      osmd.Zoom = zoom;
+      osmd.render();
+      osmd.cursor.show();
+      timelineRef.current = buildCursorTimeline(osmd, score.measures);
+      lastStepRef.current = -1;
+    } catch {
+      // Ignore transient zoom render errors
+    }
+  }, [zoom, loading, error, score.measures]);
+
+  // Synchronize OSMD cursor to real-time playback clock
+  useEffect(() => {
+    let rafId = 0;
+
+    const syncCursor = () => {
+      const osmd = osmdRef.current;
+      const entries = timelineRef.current;
+      if (osmd && entries.length > 0 && osmd.cursor) {
+        const t = currentTimeRef.current;
+        // Binary search for latest entry with timeSec <= t + 0.02
+        let lo = 0;
+        let hi = entries.length - 1;
+        let targetIdx = 0;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (entries[mid].timeSec <= t + 0.02) {
+            targetIdx = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+
+        if (targetIdx !== lastStepRef.current) {
+          const prev = lastStepRef.current;
+          const cursor = osmd.cursor;
+          if (prev >= 0 && targetIdx > prev && targetIdx - prev <= 12) {
+            for (let s = prev; s < targetIdx; s += 1) {
+              if (cursor.Iterator.EndReached) break;
+              cursor.next();
+            }
+          } else {
+            cursor.reset();
+            for (let s = 0; s < targetIdx; s += 1) {
+              if (cursor.Iterator.EndReached) break;
+              cursor.next();
+            }
+          }
+          lastStepRef.current = targetIdx;
+
+          // Smooth vertical auto-scroll inside the paper panel
+          const scrollEl = scrollRef.current;
+          const cursorEl = cursor.cursorElement;
+          if (scrollEl && cursorEl) {
+            const scrollRect = scrollEl.getBoundingClientRect();
+            const cursorRect = cursorEl.getBoundingClientRect();
+            const offsetInScroll = cursorRect.top - scrollRect.top + scrollEl.scrollTop;
+            const desiredTop = offsetInScroll - scrollEl.clientHeight * 0.35;
+            if (
+              Math.abs(desiredTop - scrollEl.scrollTop) > scrollEl.clientHeight * 0.25 ||
+              isPlaying
+            ) {
+              scrollEl.scrollTo({
+                top: Math.max(0, desiredTop),
+                behavior: Math.abs(desiredTop - scrollEl.scrollTop) > 260 ? 'auto' : 'smooth',
+              });
+            }
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(syncCursor);
+    };
+
+    rafId = window.requestAnimationFrame(syncCursor);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [currentTimeRef, isPlaying]);
+
+  return (
+    <section className="sheet-panel" aria-label="Partitura tradicional sincronizada">
+      <div className="sheet-toolbar">
+        <div className="sheet-toolbar-left">
+          <strong>{score.title}</strong>
+          <span style={{ color: '#64748b' }}>— {score.composer}</span>
+          {score.isGeneratedSheetFromMidi && (
+            <span className="sheet-badge warn" title="Cuantizada automáticamente a rejilla de semicorcheas desde un archivo MIDI">
+              <Info size={11} aria-hidden="true" />
+              Vista generada desde MIDI
+            </span>
+          )}
+          {score.strippedNonPianoParts && (
+            <span className="sheet-badge">
+              Solo piano (pentagramas extra omitidos)
+            </span>
+          )}
+        </div>
+
+        <div className="sheet-toolbar-right">
+          <button
+            type="button"
+            className="sheet-btn"
+            aria-label="Reducir zoom de partitura"
+            onClick={() => setZoom((z) => Math.max(0.45, Math.round((z - 0.1) * 100) / 100))}
+          >
+            <ZoomOut size={13} aria-hidden="true" />
+          </button>
+          <span style={{ fontFamily: 'var(--font-mono)', minWidth: '34px', textAlign: 'center' }}>
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            className="sheet-btn"
+            aria-label="Aumentar zoom de partitura"
+            onClick={() => setZoom((z) => Math.min(1.4, Math.round((z + 0.1) * 100) / 100))}
+          >
+            <ZoomIn size={13} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="sheet-btn"
+            onClick={onToggleCollapse}
+            title="Ocultar partitura para ampliar las barras cayendo"
+          >
+            <ChevronUp size={13} aria-hidden="true" />
+            Ocultar
+          </button>
+        </div>
+      </div>
+
+      <div ref={scrollRef} className="sheet-scroll">
+        {loading && <div className="sheet-loading">Renderizando partitura…</div>}
+        {error && <div className="sheet-error">{error}</div>}
+        <div
+          ref={containerRef}
+          className="osmd-container"
+          style={{ opacity: loading ? 0 : 1 }}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function CollapsedSheetBanner({
+  title,
+  onExpand,
+}: {
+  title: string;
+  onExpand: () => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '0.25rem 0.9rem',
+        background: '#101420',
+        borderBottom: '1px solid var(--border-subtle)',
+        fontSize: '0.74rem',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <span>
+        Partitura oculta · <strong style={{ color: 'var(--text-primary)' }}>{title}</strong>
+      </span>
+      <button type="button" className="btn" style={{ height: '24px', fontSize: '0.72rem' }} onClick={onExpand}>
+        <ChevronDown size={13} aria-hidden="true" />
+        Mostrar partitura
+      </button>
+    </div>
+  );
+}
