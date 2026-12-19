@@ -28,6 +28,7 @@ import { parseMidiFile } from './music/midiParser';
 import { parseMusicXml } from './music/musicXmlParser';
 import { extractMusicXmlFromMxl } from './music/mxlLoader';
 import { formatNoteName } from './music/noteNames';
+import { convertPdfViaLocalOmr } from './music/pdfOmrClient';
 import {
   computePianoLayout,
   computeSongKeyRange,
@@ -226,19 +227,34 @@ export default function App() {
       const baseTitle = file.name.replace(/\.[^.]+$/, '');
       let parsed: ParsedScore;
 
-      if (lower.endsWith('.mxl')) {
+      if (lower.endsWith('.pdf')) {
+        const { xmlText } = await convertPdfViaLocalOmr(file);
+        parsed = {
+          ...parseMusicXml(xmlText, { fallbackTitle: baseTitle }),
+          sourceFormat: 'pdf',
+        };
+      } else if (lower.endsWith('.mxl')) {
         const buffer = await file.arrayBuffer();
         const xmlText = await extractMusicXmlFromMxl(buffer);
-        parsed = parseMusicXml(xmlText, { fallbackTitle: baseTitle });
+        parsed = {
+          ...parseMusicXml(xmlText, { fallbackTitle: baseTitle }),
+          sourceFormat: 'musicxml',
+        };
       } else if (lower.endsWith('.xml') || lower.endsWith('.musicxml')) {
         const xmlText = await file.text();
-        parsed = parseMusicXml(xmlText, { fallbackTitle: baseTitle });
+        parsed = {
+          ...parseMusicXml(xmlText, { fallbackTitle: baseTitle }),
+          sourceFormat: 'musicxml',
+        };
       } else if (lower.endsWith('.mid') || lower.endsWith('.midi')) {
         const buffer = await file.arrayBuffer();
-        parsed = parseMidiFile(buffer, { fallbackTitle: baseTitle });
+        parsed = {
+          ...parseMidiFile(buffer, { fallbackTitle: baseTitle }),
+          sourceFormat: 'midi',
+        };
       } else {
         throw new Error(
-          'Formato no soportado. Usa archivos .musicxml, .xml, .mxl, .mid o .midi.',
+          'Formato no soportado. Usa archivos .pdf, .musicxml, .xml, .mxl, .mid o .midi.',
         );
       }
 

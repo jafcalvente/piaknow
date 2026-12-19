@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
-import { ChevronDown, ChevronUp, Info, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Info, ZoomIn, ZoomOut } from 'lucide-react';
+import { downloadCleanedMxl } from '../music/pdfOmrClient';
 import type { MeasureInfo, ParsedScore } from '../types/music';
 
 interface SheetMusicPanelProps {
@@ -240,9 +241,21 @@ export function SheetMusicPanel({
               Solo piano (pentagramas extra omitidos)
             </span>
           )}
+          {score.sourceFormat === 'pdf' && (
+            <span className="sheet-badge">PDF → Audiveris</span>
+          )}
         </div>
 
         <div className="sheet-toolbar-right">
+          <button
+            type="button"
+            className="sheet-btn"
+            onClick={() => void downloadCleanedMxl(score)}
+            title="Descargar esta partitura limpia (solo piano) en formato .mxl para reutilizarla sin servidor"
+          >
+            <Download size={13} aria-hidden="true" />
+            Descargar .mxl
+          </button>
           <button
             type="button"
             className="sheet-btn"

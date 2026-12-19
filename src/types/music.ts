@@ -54,6 +54,8 @@ export interface ParsedScore {
   isGeneratedSheetFromMidi: boolean;
   /** True if the imported MusicXML had non-piano parts (e.g. vocals/guitar) that were stripped */
   strippedNonPianoParts: boolean;
+  /** Origin format of this score */
+  sourceFormat?: 'musicxml' | 'midi' | 'pdf';
   /** All parsed notes sorted by startTime, then midi ascending */
   notes: PianoNote[];
   /** Linear measure timeline */

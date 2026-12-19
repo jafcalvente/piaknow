@@ -23,6 +23,19 @@ npm run dev
 
 Abre la URL local que muestre Vite (normalmente `http://localhost:5173/`) en **Google Chrome**, **Edge** o **Brave** para usar Web MIDI.
 
+## Importar partituras en PDF (Audiveris local)
+
+Para convertir PDFs directamente desde PiaKnow (tanto en `http://localhost:5173/` como desde GitHub Pages en **tu propio Mac**), instala [Audiveris](https://github.com/Audiveris/audiveris/releases) en `/Applications/Audiveris.app` y arranca el microservicio local:
+
+```bash
+npm run omr-server
+```
+
+* Escucha **exclusivamente en `127.0.0.1:3001`** (inaccesible desde internet o tu red local).
+* Acepta peticiones CORS solo de `localhost` / `127.0.0.1` y `https://jafcalvente.github.io`.
+* Valida la cabecera `%PDF-`, limita a 25 MB, ejecuta Audiveris sin shell y elimina los archivos temporales automáticamente.
+* Una vez convertido un PDF, puedes pulsar **Descargar .mxl** en la barra de la partitura para reutilizarlo siempre en modo 100 % frontend.
+
 ## Pruebas y build de producción
 
 ```bash

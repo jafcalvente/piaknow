@@ -34,6 +34,122 @@ function getDirectChildren(parent: Element, tagName: string): Element[] {
 }
 
 /**
+ * Handles the common Audiveris PVG export case where a single `<part>` contains
+ * 3 staves: staff 1 = Vocal melody, staff 2 = Piano right hand (G clef),
+ * staff 3 = Piano left hand (F clef). Strips staff 1 and renumbers staves 2→1, 3→2
+ * so OSMD and the parser treat the score strictly as a 2-staff Piano Grand Staff.
+ */
+function stripVocalStaffFromThreeStaffPart(doc: Document, partId: string): {
+  doc: Document;
+  stripped: boolean;
+} {
+  const part = Array.from(doc.querySelectorAll('score-partwise > part')).find(
+    (p) => (p.getAttribute('id') ?? 'P1') === partId,
+  );
+  if (!part) return { doc, stripped: false };
+
+  const stavesEl = part.querySelector('attributes > staves');
+  const stavesCount = stavesEl?.textContent ? Number.parseInt(stavesEl.textContent.trim(), 10) : 1;
+  if (stavesCount !== 3) return { doc, stripped: false };
+
+  // Check clef signs for staves 2 and 3 (expect G + F, or fallback to removing staff 1 anyway)
+  const clef2 = part.querySelector('attributes > clef[number="2"] > sign')?.textContent?.trim().toUpperCase();
+  const clef3 = part.querySelector('attributes > clef[number="3"] > sign')?.textContent?.trim().toUpperCase();
+  if (clef2 && clef3 && !(clef2 === 'G' && clef3 === 'F')) {
+    return { doc, stripped: false };
+  }
+
+  const clone = doc.cloneNode(true) as Document;
+  const clonePart = Array.from(clone.querySelectorAll('score-partwise > part')).find(
+    (p) => (p.getAttribute('id') ?? 'P1') === partId,
+  );
+  if (!clonePart) return { doc, stripped: false };
+
+  const measures = getDirectChildren(clonePart, 'measure');
+  let divisions = 1;
+
+  for (const measure of measures) {
+    // 1. Update attributes: staves 3 -> 2, remove clef 1, renumber clef 2 -> 1 and 3 -> 2
+    for (const attrs of getDirectChildren(measure, 'attributes')) {
+      const sEl = getDirectChild(attrs, 'staves');
+      if (sEl && sEl.textContent?.trim() === '3') {
+        sEl.textContent = '2';
+      }
+      const divEl = getDirectChild(attrs, 'divisions');
+      if (divEl?.textContent) {
+        const parsed = Number.parseFloat(divEl.textContent.trim());
+        if (Number.isFinite(parsed) && parsed > 0) divisions = parsed;
+      }
+      for (const clef of getDirectChildren(attrs, 'clef')) {
+        const num = clef.getAttribute('number');
+        if (num === '1') {
+          clef.remove();
+        } else if (num === '2') {
+          clef.setAttribute('number', '1');
+        } else if (num === '3') {
+          clef.setAttribute('number', '2');
+        }
+      }
+    }
+
+    // 2. Replace staff-1 notes with equivalent <forward> (or drop chords) and renumber staff 2->1, 3->2
+    // This preserves exact <backup>/<forward> timing across voices in OSMD and our parser.
+    const children = Array.from(measure.children);
+    let lastWasRemovedChordBase = false;
+    for (const child of children) {
+      if (child.tagName === 'note') {
+        const staffEl = getDirectChild(child, 'staff');
+        const staffNum = staffEl?.textContent?.trim();
+        const isChord = getDirectChild(child, 'chord') !== null;
+
+        if (staffNum === '1') {
+          if (isChord || getDirectChild(child, 'grace') !== null) {
+            child.remove();
+          } else {
+            const durText = getChildText(child, 'duration') ?? '0';
+            const durVal = Number.parseFloat(durText) || 0;
+            const forwardEl = clone.createElement('forward');
+            const dEl = clone.createElement('duration');
+            dEl.textContent = String(durVal > 0 ? durVal : 0);
+            forwardEl.appendChild(dEl);
+            child.replaceWith(forwardEl);
+            lastWasRemovedChordBase = true;
+          }
+          continue;
+        }
+        if (staffNum === '2') {
+          staffEl!.textContent = '1';
+          lastWasRemovedChordBase = false;
+        } else if (staffNum === '3') {
+          staffEl!.textContent = '2';
+          lastWasRemovedChordBase = false;
+        } else {
+          lastWasRemovedChordBase = false;
+        }
+      } else if (child.tagName === 'direction') {
+        // Drop vocal directions/lyrics attached strictly to staff 1
+        const staffEl = getDirectChild(child, 'staff');
+        const staffNum = staffEl?.textContent?.trim();
+        if (staffNum === '1') {
+          child.remove();
+        } else if (staffNum === '2') {
+          staffEl!.textContent = '1';
+        } else if (staffNum === '3') {
+          staffEl!.textContent = '2';
+        }
+      } else if (child.tagName === 'harmony') {
+        // Drop guitar chord diagrams/harmony symbols
+        child.remove();
+      }
+      void lastWasRemovedChordBase;
+      void divisions;
+    }
+  }
+
+  return { doc: clone, stripped: true };
+}
+
+/**
  * Selects the best piano `<part>` ID(s) from a MusicXML document and strips
  * non-piano parts (such as Voice or Guitar chord staves) so both the note list
  * and the rendered OSMD sheet music remain focused exclusively on piano.
@@ -96,39 +212,44 @@ function filterToPianoPart(doc: Document): {
   }
 
   const chosenId = bestPart.getAttribute('id') ?? 'P1';
-  const strippedNonPianoParts = parts.length > 1;
+  let strippedNonPianoParts = parts.length > 1;
+  let workingDoc: Document = strippedNonPianoParts ? (doc.cloneNode(true) as Document) : doc;
 
   if (strippedNonPianoParts) {
-    const clone = doc.cloneNode(true) as Document;
-    for (const part of Array.from(clone.querySelectorAll('score-partwise > part'))) {
+    for (const part of Array.from(workingDoc.querySelectorAll('score-partwise > part'))) {
       if (part.getAttribute('id') !== chosenId) {
         part.remove();
       }
     }
-    for (const sp of Array.from(clone.querySelectorAll('part-list > score-part'))) {
+    for (const sp of Array.from(workingDoc.querySelectorAll('part-list > score-part'))) {
       if (sp.getAttribute('id') !== chosenId) {
         sp.remove();
       }
     }
     // Clean empty part-groups left behind
-    for (const pg of Array.from(clone.querySelectorAll('part-list > part-group'))) {
+    for (const pg of Array.from(workingDoc.querySelectorAll('part-list > part-group'))) {
       pg.remove();
     }
-    const serializer = new XMLSerializer();
-    return {
-      partElement: bestPart,
-      partId: chosenId,
-      strippedNonPianoParts: true,
-      cleanedXml: serializer.serializeToString(clone),
-    };
   }
+
+  // Handle single-part 3-staff PVG scores (e.g. Audiveris output for Whatever Happens)
+  const threeStaffResult = stripVocalStaffFromThreeStaffPart(workingDoc, chosenId);
+  if (threeStaffResult.stripped) {
+    workingDoc = threeStaffResult.doc;
+    strippedNonPianoParts = true;
+  }
+
+  const finalPart =
+    Array.from(workingDoc.querySelectorAll('score-partwise > part')).find(
+      (p) => (p.getAttribute('id') ?? 'P1') === chosenId,
+    ) ?? bestPart;
 
   const serializer = new XMLSerializer();
   return {
-    partElement: bestPart,
+    partElement: finalPart,
     partId: chosenId,
-    strippedNonPianoParts: false,
-    cleanedXml: serializer.serializeToString(doc),
+    strippedNonPianoParts,
+    cleanedXml: serializer.serializeToString(workingDoc),
   };
 }
 

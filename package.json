@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "omr-server": "node server/omrServer.mjs"
   },
   "dependencies": {
     "@tonejs/midi": "^2.0.28",

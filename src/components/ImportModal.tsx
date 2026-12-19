@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { FileMusic, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FileMusic, RefreshCw, Upload, X } from 'lucide-react';
+import { checkOmrHealth, type OmrHealthStatus } from '../music/pdfOmrClient';
 import { BUILT_IN_SCORES } from '../samples/builtInScores';
 
 interface ImportModalProps {
@@ -50,7 +51,17 @@ export function ImportModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importingPdf, setImportingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [omrStatus, setOmrStatus] = useState<OmrHealthStatus | null>(null);
+  const [checkingOmr, setCheckingOmr] = useState(false);
+
+  const refreshOmrStatus = useCallback(async () => {
+    setCheckingOmr(true);
+    const status = await checkOmrHealth();
+    setOmrStatus(status);
+    setCheckingOmr(false);
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -74,15 +85,18 @@ export function ImportModal({
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
+      void refreshOmrStatus();
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open]);
+  }, [open, refreshOmrStatus]);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
+    const isPdf = file.name.toLowerCase().endsWith('.pdf');
     setError(null);
     setImporting(true);
+    setImportingPdf(isPdf);
     try {
       await onImportFile(file);
       dialogRef.current?.close();
@@ -92,6 +106,7 @@ export function ImportModal({
       );
     } finally {
       setImporting(false);
+      setImportingPdf(false);
     }
   };
 
@@ -141,19 +156,23 @@ export function ImportModal({
           >
             <Upload size={26} color="#38bdf8" aria-hidden="true" />
             <p className="dropzone-title">
-              {importing
-                ? 'Procesando partitura en el navegador…'
-                : 'Arrastra aquí tu archivo o haz clic para seleccionarlo'}
+              {importingPdf
+                ? 'Analizando PDF con Audiveris en tu Mac… puede tardar 15–60 s'
+                : importing
+                  ? 'Procesando partitura en el navegador…'
+                  : 'Arrastra aquí tu archivo o haz clic para seleccionarlo'}
             </p>
             <p className="dropzone-sub">
-              Formatos compatibles: <strong>.musicxml</strong>, <strong>.xml</strong>,{' '}
-              <strong>.mxl</strong> y <strong>.mid / .midi</strong> (100% local, sin subir nada)
+              Formatos compatibles: <strong>.pdf</strong> (vía Audiveris local),{' '}
+              <strong>.musicxml</strong>, <strong>.xml</strong>, <strong>.mxl</strong> y{' '}
+              <strong>.mid / .midi</strong>
             </p>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xml,.musicxml,.mxl,.mid,.midi"
+              accept=".pdf,.xml,.musicxml,.mxl,.mid,.midi"
               style={{ display: 'none' }}
+              disabled={importing}
               onChange={(e) => {
                 void handleFile(e.target.files?.[0]);
                 e.target.value = '';
@@ -163,12 +182,51 @@ export function ImportModal({
 
           {error && <div className="error-callout">{error}</div>}
 
-          <div className="info-callout">
-            <strong>¿Tienes una partitura en PDF?</strong> En esta v1 (100% frontend) puedes
-            convertir tu PDF a <code>.mxl</code> / <code>.musicxml</code> gratis con{' '}
-            <strong>Audiveris</strong> o <strong>MuseScore</strong> y arrastrarlo aquí. Si la
-            partitura incluye voz o guitarra, PiaKnow filtra automáticamente y deja solo los
-            pentagramas de piano.
+          <div
+            className="info-callout"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+              borderColor:
+                omrStatus?.online && omrStatus?.available
+                  ? 'rgba(52, 211, 153, 0.45)'
+                  : undefined,
+              background:
+                omrStatus?.online && omrStatus?.available
+                  ? 'rgba(52, 211, 153, 0.1)'
+                  : undefined,
+              color:
+                omrStatus?.online && omrStatus?.available ? '#a7f3d0' : undefined,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span
+                className={`dot-indicator ${omrStatus?.online && omrStatus?.available ? 'connected' : ''}`}
+                aria-hidden="true"
+              />
+              <span>
+                {checkingOmr
+                  ? 'Comprobando motor PDF local (127.0.0.1:3001)…'
+                  : omrStatus?.online && omrStatus?.available
+                    ? 'Motor PDF local (Audiveris) listo en tu Mac.'
+                    : omrStatus?.online && !omrStatus?.available
+                      ? 'Servidor OMR activo, pero Audiveris no está instalado en /Applications.'
+                      : 'Motor PDF local apagado — ejecuta npm run omr-server en tu Mac para convertir PDFs.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              style={{ height: '26px', fontSize: '0.7rem', flexShrink: 0 }}
+              onClick={() => void refreshOmrStatus()}
+              disabled={checkingOmr}
+              title="Volver a comprobar el servidor PDF local"
+            >
+              <RefreshCw size={12} aria-hidden="true" />
+              Reintentar
+            </button>
           </div>
 
           <div>

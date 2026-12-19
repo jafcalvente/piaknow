@@ -74,4 +74,42 @@ describe('musicXmlParser', () => {
     expect(score.notes.map((n) => n.midi)).toEqual([51, 63]); // Piano Eb3 + Eb4 retained
     expect(score.musicXml).not.toContain('Voice');
   });
+
+  it('strips staff 1 (vocal) from single-part 3-staff PVG MusicXML and renumbers piano staves 2+3 to 1+2', () => {
+    const threeStaffXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <score-partwise version="3.1">
+        <part-list>
+          <score-part id="P1"><part-name>Piano-Vocal</part-name></score-part>
+        </part-list>
+        <part id="P1">
+          <measure number="1">
+            <attributes>
+              <divisions>1</divisions>
+              <key><fifths>-6</fifths></key>
+              <time><beats>4</beats><beat-type>4</beat-type></time>
+              <staves>3</staves>
+              <clef number="1"><sign>G</sign><line>2</line></clef>
+              <clef number="2"><sign>G</sign><line>2</line></clef>
+              <clef number="3"><sign>F</sign><line>4</line></clef>
+            </attributes>
+            <sound tempo="100"/>
+            <harmony><root><root-step>E</root-step><root-alter>-1</root-alter></root></harmony>
+            <note><pitch><step>B</step><alter>-1</alter><octave>5</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note>
+            <backup><duration>4</duration></backup>
+            <note><pitch><step>G</step><alter>-1</alter><octave>4</octave></pitch><duration>4</duration><voice>2</voice><staff>2</staff></note>
+            <backup><duration>4</duration></backup>
+            <note><pitch><step>E</step><alter>-1</alter><octave>3</octave></pitch><duration>4</duration><voice>3</voice><staff>3</staff></note>
+          </measure>
+        </part>
+      </score-partwise>`;
+    const score = parseMusicXml(threeStaffXml);
+    expect(score.strippedNonPianoParts).toBe(true);
+    expect(score.notes.some((n) => n.midi === 82)).toBe(false); // Vocal Bb5 removed
+    expect(score.notes.map((n) => ({ midi: n.midi, hand: n.hand }))).toEqual([
+      { midi: 51, hand: 'left' },
+      { midi: 66, hand: 'right' },
+    ]);
+    expect(score.musicXml).toContain('<staves>2</staves>');
+    expect(score.musicXml).not.toContain('<harmony>');
+  });
 });
