@@ -3,6 +3,7 @@ import type { PianoNote } from '../../types/music';
 import {
   advanceLoopTime,
   applyWaitModeNoteHit,
+  getActiveKeyStatesAtTime,
   getWaitTargetsAt,
 } from '../playbackEngine';
 
@@ -53,5 +54,24 @@ describe('playbackEngine', () => {
     expect(advanceLoopTime(3.9, true, 2.0, 4.0)).toEqual({ time: 3.9, looped: false });
     expect(advanceLoopTime(4.02, true, 2.0, 4.0)).toEqual({ time: 2.0, looped: true });
     expect(advanceLoopTime(5.0, false, 2.0, 4.0)).toEqual({ time: 5.0, looped: false });
+  });
+
+  it('adds a visual micro-release gap and sets isRepeat on back-to-back identical notes', () => {
+    const repeated: PianoNote[] = [
+      { id: 'r1', midi: 64, startTime: 0.0, duration: 0.5, velocity: 80, hand: 'right', measureNumber: 1 },
+      { id: 'r2', midi: 64, startTime: 0.5, duration: 0.5, velocity: 80, hand: 'right', measureNumber: 1 },
+    ];
+
+    // Mid first note: active with noteId r1, not a repeat
+    const first = getActiveKeyStatesAtTime(repeated, 0.2, true, true);
+    expect(first.get(64)).toEqual({ hand: 'right', noteId: 'r1', isRepeat: false });
+
+    // Right before second note (within 40ms micro-gap): visibly released
+    const gap = getActiveKeyStatesAtTime(repeated, 0.48, true, true);
+    expect(gap.has(64)).toBe(false);
+
+    // At second note onset: active with new noteId r2 and isRepeat=true
+    const second = getActiveKeyStatesAtTime(repeated, 0.51, true, true);
+    expect(second.get(64)).toEqual({ hand: 'right', noteId: 'r2', isRepeat: true });
   });
 });

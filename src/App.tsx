@@ -12,11 +12,12 @@ import {
   SheetMusicPanel,
 } from './components/SheetMusicPanel';
 import {
+  type ActiveKeyState,
   advanceLoopTime,
   applyWaitModeNoteHit,
   createIdleWaitState,
   findNoteIndexAtTime,
-  getActiveNotesAtTime,
+  getActiveKeyStatesAtTime,
   getBeatIndexAtTime,
   getMeasureAtTime,
   getMeasureBounds,
@@ -45,7 +46,6 @@ import {
 } from './storage/libraryStore';
 import type {
   AudioStatus,
-  Hand,
   KeyboardViewMode,
   MidiDeviceInfo,
   NoteNamingMode,
@@ -96,8 +96,9 @@ export default function App() {
   const [volume, setVolume] = useState<number>(0.8);
 
   // Active keyboard visuals
-  const [activeSongNotes, setActiveSongNotes] = useState<Map<number, Hand>>(() => new Map());
+  const [activeSongNotes, setActiveSongNotes] = useState<Map<number, ActiveKeyState>>(() => new Map());
   const [userPressedNotes, setUserPressedNotes] = useState<Set<number>>(() => new Set());
+  const [userStrikeTokens, setUserStrikeTokens] = useState<Map<number, number>>(() => new Map());
   const [waitTargetNotes, setWaitTargetNotes] = useState<Set<number>>(() => new Set());
   const [wrongHitNotes, setWrongHitNotes] = useState<Set<number>>(() => new Set());
 
@@ -193,14 +194,14 @@ export default function App() {
 
   const syncActiveSongNotes = useCallback((timeSec: number) => {
     const score = scoreRef.current;
-    const active = getActiveNotesAtTime(score.notes, timeSec);
-    const map = new Map<number, Hand>();
-    for (const n of active) {
-      if (isHandEnabled(n.hand, rightHandRef.current, leftHandRef.current)) {
-        map.set(n.midi, n.hand);
-      }
-    }
-    setActiveSongNotes(map);
+    setActiveSongNotes(
+      getActiveKeyStatesAtTime(
+        score.notes,
+        timeSec,
+        rightHandRef.current,
+        leftHandRef.current,
+      ),
+    );
   }, []);
 
   const clearWaitState = useCallback((nextIndex: number) => {
@@ -344,6 +345,11 @@ export default function App() {
       setUserPressedNotes((prev) => {
         const next = new Set(prev);
         next.add(midi);
+        return next;
+      });
+      setUserStrikeTokens((prev) => {
+        const next = new Map(prev);
+        next.set(midi, (next.get(midi) ?? 0) + 1);
         return next;
       });
 
@@ -520,6 +526,7 @@ export default function App() {
           }
 
           // Trigger audio notes crossing currentTime
+          let triggeredThisFrame = false;
           if (!waitOn) {
             while (nextTriggerIdxRef.current < score.notes.length) {
               const note = score.notes[nextTriggerIdxRef.current];
@@ -527,9 +534,13 @@ export default function App() {
               if (isHandEnabled(note.hand, rightHandRef.current, leftHandRef.current)) {
                 const scaledDur = note.duration / Math.max(0.25, speedVal);
                 pianoAudio.playNote(note.midi, scaledDur, note.velocity);
+                triggeredThisFrame = true;
               }
               nextTriggerIdxRef.current += 1;
             }
+          }
+          if (triggeredThisFrame) {
+            syncActiveSongNotes(currentTimeRef.current);
           }
 
           // Metronome clicks aligned with measure beats
@@ -711,6 +722,7 @@ export default function App() {
             preferFlats={preferFlats}
             activeSongNotes={activeSongNotes}
             userPressedNotes={userPressedNotes}
+            userStrikeTokens={userStrikeTokens}
             waitTargetNotes={waitTargetNotes}
             wrongHitNotes={wrongHitNotes}
             onKeyDown={(midi) => handleUserNoteDown(midi, 94, false)}

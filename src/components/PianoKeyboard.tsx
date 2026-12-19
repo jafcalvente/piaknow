@@ -1,16 +1,19 @@
 import { useCallback, useRef } from 'react';
+import type { ActiveKeyState } from '../engine/playbackEngine';
 import { formatNoteName } from '../music/noteNames';
 import type { PianoLayout } from '../music/pianoLayout';
-import type { Hand, NoteNamingMode } from '../types/music';
+import type { NoteNamingMode } from '../types/music';
 
 interface PianoKeyboardProps {
   layout: PianoLayout;
   noteNamingMode: NoteNamingMode;
   preferFlats: boolean;
-  /** Notes currently active in the song: midi -> Hand */
-  activeSongNotes: Map<number, Hand>;
+  /** Notes currently active in the song: midi -> ActiveKeyState */
+  activeSongNotes: Map<number, ActiveKeyState>;
   /** Notes currently held by user (via Kawai KDP 120 MIDI or mouse/touch) */
   userPressedNotes: Set<number>;
+  /** Monotonic counter per MIDI pitch incremented on each user note-on to retrigger flash */
+  userStrikeTokens: Map<number, number>;
   /** Notes required right now in Wait Mode */
   waitTargetNotes: Set<number>;
   /** Notes briefly flashed when wrong key hit in Wait Mode */
@@ -25,6 +28,7 @@ export function PianoKeyboard({
   preferFlats,
   activeSongNotes,
   userPressedNotes,
+  userStrikeTokens,
   waitTargetNotes,
   wrongHitNotes,
   onKeyDown,
@@ -71,9 +75,9 @@ export function PianoKeyboard({
     } else if (waitTargetNotes.has(midi)) {
       classes.push('wait-target');
     } else {
-      const songHand = activeSongNotes.get(midi);
-      if (songHand === 'right') classes.push('active-rh');
-      if (songHand === 'left') classes.push('active-lh');
+      const songState = activeSongNotes.get(midi);
+      if (songState?.hand === 'right') classes.push('active-rh');
+      if (songState?.hand === 'left') classes.push('active-lh');
     }
     return classes.join(' ');
   };
@@ -82,6 +86,9 @@ export function PianoKeyboard({
     const { midi, isBlack, x, width } = keyEntry;
     const isC = midi % 12 === 0;
     const isMiddleC = midi === 60;
+    const activeSong = activeSongNotes.get(midi);
+    const isUserPressed = userPressedNotes.has(midi);
+    const isWaitTarget = waitTargetNotes.has(midi);
     const label = formatNoteName(midi, noteNamingMode, {
       includeOctave: isC,
       preferFlats,
@@ -92,7 +99,7 @@ export function PianoKeyboard({
     });
 
     const showLabel =
-      noteNamingMode !== 'none' && (!isBlack || !isCompact || activeSongNotes.has(midi) || waitTargetNotes.has(midi) || userPressedNotes.has(midi));
+      noteNamingMode !== 'none' && (!isBlack || !isCompact || Boolean(activeSong) || isWaitTarget || isUserPressed);
 
     return (
       <button
@@ -110,6 +117,27 @@ export function PianoKeyboard({
         onPointerCancel={handlePointerRelease}
         onLostPointerCapture={handlePointerRelease}
       >
+        {isUserPressed && (
+          <span
+            key={`u-${userStrikeTokens.get(midi) ?? 0}`}
+            className="key-strike-flash user-flash"
+            aria-hidden="true"
+          />
+        )}
+        {!isUserPressed && !isWaitTarget && activeSong && (
+          <>
+            <span
+              key={`f-${activeSong.noteId}`}
+              className={`key-strike-flash ${activeSong.hand === 'left' ? 'lh-flash' : 'rh-flash'} ${activeSong.isRepeat ? 'repeat-flash' : ''}`}
+              aria-hidden="true"
+            />
+            <span
+              key={`b-${activeSong.noteId}`}
+              className={`key-impact-bar ${activeSong.hand === 'left' ? 'lh-bar' : 'rh-bar'}`}
+              aria-hidden="true"
+            />
+          </>
+        )}
         {isMiddleC && !isBlack && <span className="key-middle-c-dot" aria-hidden="true" />}
         {showLabel && (
           <span

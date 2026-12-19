@@ -480,7 +480,122 @@ select:focus-visible {
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  transition: background 45ms linear, box-shadow 45ms linear;
+  overflow: hidden;
+  transition: background 45ms linear, box-shadow 45ms linear, transform 45ms ease-out;
+}
+
+.piano-key.white.active-rh,
+.piano-key.white.active-lh,
+.piano-key.white.user-pressed {
+  transform: translateY(2px);
+}
+
+.piano-key.black.active-rh,
+.piano-key.black.active-lh,
+.piano-key.black.user-pressed {
+  transform: translateY(1.5px);
+}
+
+.key-strike-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse at 50% 10%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.42) 48%,
+    rgba(255, 255, 255, 0) 82%
+  );
+  animation: key-strike-flash-anim 240ms ease-out forwards;
+}
+
+.key-strike-flash.repeat-flash {
+  animation-duration: 280ms;
+}
+
+.key-strike-flash.rh-flash {
+  background: radial-gradient(
+    ellipse at 50% 8%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(125, 211, 252, 0.55) 45%,
+    rgba(56, 189, 248, 0) 85%
+  );
+}
+
+.key-strike-flash.lh-flash {
+  background: radial-gradient(
+    ellipse at 50% 8%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(196, 181, 253, 0.55) 45%,
+    rgba(167, 139, 250, 0) 85%
+  );
+}
+
+.key-strike-flash.user-flash {
+  background: radial-gradient(
+    ellipse at 50% 8%,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(110, 231, 183, 0.55) 48%,
+    rgba(52, 211, 153, 0) 85%
+  );
+}
+
+.key-impact-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  pointer-events: none;
+  z-index: 3;
+  animation: key-impact-bar-anim 260ms ease-out forwards;
+}
+
+.key-impact-bar.rh-bar {
+  background: #ffffff;
+  box-shadow: 0 0 12px 3px rgba(125, 211, 252, 0.95);
+}
+
+.key-impact-bar.lh-bar {
+  background: #ffffff;
+  box-shadow: 0 0 12px 3px rgba(196, 181, 253, 0.95);
+}
+
+@keyframes key-strike-flash-anim {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes key-impact-bar-anim {
+  0% {
+    opacity: 1;
+    transform: scaleY(1.35);
+  }
+  100% {
+    opacity: 0.25;
+    transform: scaleY(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piano-key.white.active-rh,
+  .piano-key.white.active-lh,
+  .piano-key.white.user-pressed,
+  .piano-key.black.active-rh,
+  .piano-key.black.active-lh,
+  .piano-key.black.user-pressed {
+    transform: none;
+  }
+  .key-strike-flash,
+  .key-impact-bar {
+    animation: none;
+    opacity: 0.5;
+  }
 }
 
 .piano-key:focus-visible {

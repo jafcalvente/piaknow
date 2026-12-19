@@ -64,6 +64,87 @@ export function getActiveNotesAtTime(notes: PianoNote[], timeSec: number): Piano
   return active;
 }
 
+export interface ActiveKeyState {
+  hand: Hand;
+  noteId: string;
+  isRepeat: boolean;
+}
+
+/**
+ * Computes active piano-key visual state at `timeSec` with a crisp micro-release gap
+ * before back-to-back repeated notes on the exact same pitch, so the key visibly lifts
+ * and re-strikes instead of staying solidly lit.
+ */
+export function getActiveKeyStatesAtTime(
+  notes: PianoNote[],
+  timeSec: number,
+  rightHandEnabled: boolean,
+  leftHandEnabled: boolean,
+): Map<number, ActiveKeyState> {
+  const result = new Map<number, ActiveKeyState>();
+  const latestStartByMidi = new Map<number, number>();
+
+  for (let i = 0; i < notes.length; i += 1) {
+    const n = notes[i];
+    if (n.startTime > timeSec) break;
+    if (!isHandEnabled(n.hand, rightHandEnabled, leftHandEnabled)) continue;
+
+    const noteEnd = n.startTime + n.duration;
+    if (timeSec < n.startTime || timeSec >= noteEnd) continue;
+
+    // Look ahead for an imminent repeat on the same MIDI pitch
+    let nextSameStart: number | null = null;
+    for (let j = i + 1; j < notes.length; j += 1) {
+      const next = notes[j];
+      if (next.startTime > noteEnd + 0.065) break;
+      if (
+        next.midi === n.midi &&
+        isHandEnabled(next.hand, rightHandEnabled, leftHandEnabled) &&
+        next.startTime > n.startTime + 0.005
+      ) {
+        nextSameStart = next.startTime;
+        break;
+      }
+    }
+
+    // Apply brief visual lift (40ms, capped at 35% of note duration) right before repeat
+    let effectiveEnd = noteEnd;
+    if (nextSameStart !== null && n.duration >= 0.08 && nextSameStart - noteEnd <= 0.06) {
+      const gap = Math.min(0.04, n.duration * 0.35);
+      effectiveEnd = Math.min(effectiveEnd, nextSameStart - gap);
+    }
+
+    if (timeSec >= effectiveEnd) continue;
+
+    // Check if this note closely follows a previous enabled note on the same pitch
+    let isRepeat = false;
+    for (let p = i - 1; p >= 0; p -= 1) {
+      const prev = notes[p];
+      if (n.startTime - (prev.startTime + prev.duration) > 0.25) {
+        if (n.startTime - prev.startTime > 4) break;
+        continue;
+      }
+      if (
+        prev.midi === n.midi &&
+        isHandEnabled(prev.hand, rightHandEnabled, leftHandEnabled) &&
+        prev.startTime + prev.duration >= n.startTime - 0.25
+      ) {
+        isRepeat = true;
+        break;
+      }
+    }
+
+    // Keep the newest overlapping onset on the same pitch
+    const existingStart = latestStartByMidi.get(n.midi) ?? -Infinity;
+    if (n.startTime >= existingStart) {
+      latestStartByMidi.set(n.midi, n.startTime);
+      result.set(n.midi, { hand: n.hand, noteId: n.id, isRepeat });
+    }
+  }
+
+  return result;
+}
+
 export interface WaitTargetGroup {
   targetTime: number;
   requiredPitches: number[];
