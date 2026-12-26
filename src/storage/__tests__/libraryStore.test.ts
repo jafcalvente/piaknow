@@ -61,11 +61,13 @@ describe('libraryStore (localStorage fallback in jsdom)', () => {
 
   it('persists UI preferences safely', () => {
     saveUiPrefs({
+      language: 'en',
       noteNamingMode: 'letter',
       keyboardViewMode: 'songRange',
       showSheetMusic: false,
     });
     expect(loadUiPrefs()).toEqual({
+      language: 'en',
       noteNamingMode: 'letter',
       keyboardViewMode: 'songRange',
       showSheetMusic: false,

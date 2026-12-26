@@ -1,16 +1,18 @@
 import { useCallback, useRef } from 'react';
 import type { ActiveKeyState } from '../engine/playbackEngine';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { formatNoteName } from '../music/noteNames';
 import type { PianoLayout } from '../music/pianoLayout';
 import type { NoteNamingMode } from '../types/music';
 
 interface PianoKeyboardProps {
   layout: PianoLayout;
+  language: Language;
   noteNamingMode: NoteNamingMode;
   preferFlats: boolean;
   /** Notes currently active in the song: midi -> ActiveKeyState */
   activeSongNotes: Map<number, ActiveKeyState>;
-  /** Notes currently held by user (via Kawai KDP 120 MIDI or mouse/touch) */
+  /** Notes currently held by user (via MIDI input or mouse/touch) */
   userPressedNotes: Set<number>;
   /** Monotonic counter per MIDI pitch incremented on each user note-on to retrigger flash */
   userStrikeTokens: Map<number, number>;
@@ -24,6 +26,7 @@ interface PianoKeyboardProps {
 
 export function PianoKeyboard({
   layout,
+  language,
   noteNamingMode,
   preferFlats,
   activeSongNotes,
@@ -34,6 +37,7 @@ export function PianoKeyboard({
   onKeyDown,
   onKeyUp,
 }: PianoKeyboardProps) {
+  const t = TRANSLATIONS[language].stage;
   const pointerNotesRef = useRef<Map<number, number>>(new Map());
 
   const handlePointerDown = useCallback(
@@ -154,7 +158,7 @@ export function PianoKeyboard({
     <div
       className="keyboard-wrapper"
       role="group"
-      aria-label="Teclado de piano Kawai KDP 120 de 88 teclas"
+      aria-label={t.keyboardAria}
     >
       {layout.whiteKeys.map(renderKey)}
       {layout.blackKeys.map(renderKey)}

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { formatNoteName } from '../music/noteNames';
 import type { PianoLayout } from '../music/pianoLayout';
 import type {
@@ -12,6 +13,7 @@ interface FallingNotesCanvasProps {
   notes: PianoNote[];
   measures: MeasureInfo[];
   layout: PianoLayout;
+  language: Language;
   /** Mutable ref holding the real-time playback clock (seconds) for jitter-free 60fps */
   currentTimeRef: React.MutableRefObject<number>;
   rightHandEnabled: boolean;
@@ -52,6 +54,7 @@ export function FallingNotesCanvas({
   notes,
   measures,
   layout,
+  language,
   currentTimeRef,
   rightHandEnabled,
   leftHandEnabled,
@@ -69,6 +72,7 @@ export function FallingNotesCanvas({
     notes,
     measures,
     layout,
+    language,
     rightHandEnabled,
     leftHandEnabled,
     noteNamingMode,
@@ -83,6 +87,7 @@ export function FallingNotesCanvas({
     notes,
     measures,
     layout,
+    language,
     rightHandEnabled,
     leftHandEnabled,
     noteNamingMode,
@@ -127,6 +132,7 @@ export function FallingNotesCanvas({
         notes: curNotes,
         measures: curMeasures,
         layout: curLayout,
+        language: curLang,
         rightHandEnabled: rhOn,
         leftHandEnabled: lhOn,
         noteNamingMode: namingMode,
@@ -136,6 +142,7 @@ export function FallingNotesCanvas({
         loopEndTime: loopEnd,
         lookAheadSeconds: lookAhead,
       } = propsRef.current;
+      const stageText = TRANSLATIONS[curLang].stage;
 
       const t = currentTimeRef.current;
       const waitState = waitStateRef.current;
@@ -208,7 +215,7 @@ export function FallingNotesCanvas({
             ctx.setLineDash([]);
             ctx.fillStyle = '#34d399';
             ctx.font = 'bold 11px system-ui, sans-serif';
-            ctx.fillText(`Bucle ${label}`, 10, ly - 5);
+            ctx.fillText(stageText.loopLabel(label), 10, ly - 5);
           }
         }
       }
@@ -226,7 +233,7 @@ export function FallingNotesCanvas({
         ctx.stroke();
 
         ctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
-        ctx.fillText(`C.${m.number}`, 8, y - 4);
+        ctx.fillText(`${stageText.measurePrefix}${m.number}`, 8, y - 4);
       }
 
       // 4. Falling Note Bars
@@ -365,7 +372,11 @@ export function FallingNotesCanvas({
 
   return (
     <div ref={containerRef} className="waterfall-wrapper">
-      <canvas ref={canvasRef} className="waterfall-canvas" aria-label="Visualizador de barras cayendo" />
+      <canvas
+        ref={canvasRef}
+        className="waterfall-canvas"
+        aria-label={TRANSLATIONS[language].stage.canvasAria}
+      />
     </div>
   );
 }

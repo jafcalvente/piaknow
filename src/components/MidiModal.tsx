@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { RefreshCw, Usb, X } from 'lucide-react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { formatNoteName } from '../music/noteNames';
 import type { MidiDeviceInfo, NoteNamingMode } from '../types/music';
 
 interface MidiModalProps {
   open: boolean;
   onClose: () => void;
+  language: Language;
   supported: boolean;
   devices: MidiDeviceInfo[];
   activeDeviceId: string | null;
@@ -46,6 +48,7 @@ function attachClosedByFallback(dialog: HTMLDialogElement): () => void {
 export function MidiModal({
   open,
   onClose,
+  language,
   supported,
   devices,
   activeDeviceId,
@@ -57,6 +60,7 @@ export function MidiModal({
   lastMidiNote,
   noteNamingMode,
 }: MidiModalProps) {
+  const t = TRANSLATIONS[language].midiModal;
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -98,10 +102,10 @@ export function MidiModal({
         <div className="dialog-header">
           <h1 id="midi-dialog-title" className="dialog-title">
             <Usb size={18} color="#34d399" aria-hidden="true" />
-            Conexión USB-MIDI (Kawai KDP 120)
+            {t.title}
           </h1>
           <form method="dialog">
-            <button type="submit" className="btn btn-icon" aria-label="Cerrar ventana">
+            <button type="submit" className="btn btn-icon" aria-label={t.closeAria}>
               <X size={16} aria-hidden="true" />
             </button>
           </form>
@@ -110,26 +114,25 @@ export function MidiModal({
         <div className="dialog-body">
           {!supported ? (
             <div className="error-callout">
-              Tu navegador no incluye Web MIDI API. Para conectar tu Kawai KDP 120 por cable USB o
-              Bluetooth MIDI, abre PiaKnow en <strong>Google Chrome</strong>,{' '}
-              <strong>Microsoft Edge</strong> o <strong>Brave</strong>.
+              {t.unsupportedLead} <strong>Google Chrome</strong>,{' '}
+              <strong>Microsoft Edge</strong> {t.unsupportedBody} <strong>Brave</strong>.
             </div>
           ) : (
             <>
               <div className="info-callout">
-                Conecta tu <strong>Kawai KDP 120</strong> mediante un cable USB-B → USB (o Bluetooth
-                MIDI emparejado con tu Mac) y pulsa <strong>Detectar dispositivos</strong>. Al activar{' '}
-                <em>Modo Espera</em>, la app avanzará conforme pulses las teclas correctas en tu
-                piano.
+                {t.instructionsLead} <strong>{t.instructionsBold}</strong> {t.instructionsMid}{' '}
+                <strong>{t.instructionsBtn}</strong>
+                {t.instructionsEnd} <em>{t.instructionsWait}</em>
+                {t.instructionsTail}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                  Entradas MIDI detectadas ({devices.length})
+                  {t.detectedHeading(devices.length)}
                 </span>
                 <button type="button" className="btn" onClick={onRequestConnect} autoFocus>
                   <RefreshCw size={13} aria-hidden="true" />
-                  Detectar dispositivos
+                  {t.detectBtn}
                 </button>
               </div>
 
@@ -137,7 +140,7 @@ export function MidiModal({
 
               {devices.length === 0 ? (
                 <div className="midi-monitor">
-                  <span>Ningún teclado conectado todavía.</span>
+                  <span>{t.emptyDevices}</span>
                 </div>
               ) : (
                 <div className="midi-device-list">
@@ -150,24 +153,11 @@ export function MidiModal({
                       >
                         <div>
                           <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
-                            {d.name}{' '}
-                            {d.isKawai && (
-                              <span
-                                style={{
-                                  fontSize: '0.68rem',
-                                  background: 'rgba(52, 211, 153, 0.18)',
-                                  color: '#6ee7b7',
-                                  padding: '1px 6px',
-                                  borderRadius: '999px',
-                                  marginLeft: '0.35rem',
-                                }}
-                              >
-                                Kawai
-                              </span>
-                            )}
+                            {d.name}
                           </div>
                           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                            {d.manufacturer} · {d.state === 'connected' ? 'Conectado' : 'Desconectado'}
+                            {d.manufacturer || t.unknownManufacturer} ·{' '}
+                            {d.state === 'connected' ? t.connectedState : t.disconnectedState}
                           </div>
                         </div>
                         <button
@@ -175,7 +165,7 @@ export function MidiModal({
                           className={`btn ${isActive ? 'btn-active-midi' : ''}`}
                           onClick={() => onSelectDevice(isActive ? null : d.id)}
                         >
-                          {isActive ? 'Desconectar' : 'Usar'}
+                          {isActive ? t.disconnectBtn : t.useBtn}
                         </button>
                       </div>
                     );
@@ -191,22 +181,22 @@ export function MidiModal({
                   onChange={(e) => onTogglePlayWebAudioOnMidi(e.target.checked)}
                 />
                 <span>
-                  Sonido web al tocar MIDI{' '}
+                  {t.webAudioLabel}{' '}
                   <span style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>
-                    (desactivado por defecto para evitar eco con los altavoces del Kawai)
+                    {t.webAudioHint}
                   </span>
                 </span>
               </label>
 
               <div className="midi-monitor" aria-live="polite">
-                <span>Última nota recibida:</span>
+                <span>{t.lastNoteLabel}</span>
                 {lastMidiNote ? (
                   <strong style={{ color: 'var(--hit-color)' }}>
                     {formatNoteName(lastMidiNote.midi, displayMode, { includeOctave: true })} · MIDI{' '}
                     {lastMidiNote.midi} · vel {lastMidiNote.velocity}
                   </strong>
                 ) : (
-                  <span style={{ color: 'var(--text-muted)' }}>Esperando pulsación…</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{t.waitingInput}</span>
                 )}
               </div>
             </>
@@ -216,7 +206,7 @@ export function MidiModal({
         <div className="dialog-footer">
           <form method="dialog">
             <button type="submit" className="btn">
-              Listo
+              {t.doneBtn}
             </button>
           </form>
         </div>

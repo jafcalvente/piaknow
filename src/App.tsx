@@ -24,6 +24,7 @@ import {
   getWaitTargetsAt,
   isHandEnabled,
 } from './engine/playbackEngine';
+import { TRANSLATIONS, type Language } from './i18n/translations';
 import { webMidi } from './midi/webMidi';
 import { parseMidiFile } from './music/midiParser';
 import { parseMusicXml } from './music/musicXmlParser';
@@ -33,8 +34,8 @@ import { convertPdfViaLocalOmr } from './music/pdfOmrClient';
 import {
   computePianoLayout,
   computeSongKeyRange,
-  KAWAI_MAX_MIDI,
-  KAWAI_MIN_MIDI,
+  PIANO_MAX_MIDI,
+  PIANO_MIN_MIDI,
 } from './music/pianoLayout';
 import { BUILT_IN_SCORES } from './samples/builtInScores';
 import {
@@ -64,6 +65,7 @@ export default function App() {
 
   // View & preferences (persisted locally per device)
   const initialPrefs = useMemo(() => loadUiPrefs(), []);
+  const [language, setLanguage] = useState<Language>(initialPrefs.language ?? 'es');
   const [noteNamingMode, setNoteNamingMode] = useState<NoteNamingMode>(
     initialPrefs.noteNamingMode ?? 'solfege',
   );
@@ -73,9 +75,11 @@ export default function App() {
   const [showSheetMusic, setShowSheetMusic] = useState<boolean>(
     initialPrefs.showSheetMusic ?? true,
   );
+  const [sheetUnavailable, setSheetUnavailable] = useState<boolean>(false);
   const [importOpen, setImportOpen] = useState<boolean>(false);
   const [midiOpen, setMidiOpen] = useState<boolean>(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
+  const t = TRANSLATIONS[language];
 
   // Audio status
   const [audioStatus, setAudioStatus] = useState<AudioStatus>(() => pianoAudio.getStatus());
@@ -148,21 +152,32 @@ export default function App() {
   // Shared pixel-exact piano layout for both FallingNotesCanvas and PianoKeyboard
   const pianoLayout = useMemo(() => {
     if (keyboardViewMode === 'full88') {
-      return computePianoLayout(KAWAI_MIN_MIDI, KAWAI_MAX_MIDI);
+      return computePianoLayout(PIANO_MIN_MIDI, PIANO_MAX_MIDI);
     }
     const range = computeSongKeyRange(activeScore.minMidi, activeScore.maxMidi, 2);
     return computePianoLayout(range.minMidi, range.maxMidi);
   }, [keyboardViewMode, activeScore.minMidi, activeScore.maxMidi]);
 
   const builtInEntries = useMemo(
-    () => BUILT_IN_SCORES.map((s) => ({ id: s.id, title: s.title, composer: s.composer })),
-    [],
+    () =>
+      BUILT_IN_SCORES.map((s) => ({
+        id: s.id,
+        title: TRANSLATIONS[language].builtInScores[s.id]?.title ?? s.title,
+        composer: s.composer,
+      })),
+    [language],
   );
 
   const savedEntries = useMemo(
     () => customScores.map((s) => ({ id: s.id, title: s.title, composer: s.composer })),
     [customScores],
   );
+
+  // Sync document language and title
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = TRANSLATIONS[language].meta.pageTitle;
+  }, [language]);
 
   // Hydrate persistent personal library from IndexedDB on mount
   useEffect(() => {
@@ -179,8 +194,8 @@ export default function App() {
 
   // Persist lightweight UI preferences
   useEffect(() => {
-    saveUiPrefs({ noteNamingMode, keyboardViewMode, showSheetMusic });
-  }, [noteNamingMode, keyboardViewMode, showSheetMusic]);
+    saveUiPrefs({ language, noteNamingMode, keyboardViewMode, showSheetMusic });
+  }, [language, noteNamingMode, keyboardViewMode, showSheetMusic]);
 
   // Subscribe to piano audio status
   useEffect(() => {
@@ -233,6 +248,7 @@ export default function App() {
       isPlayingRef.current = false;
       setActiveScore(score);
       scoreRef.current = score;
+      setSheetUnavailable(!score.musicXml?.trim());
       currentTimeRef.current = 0;
       nextTriggerIdxRef.current = 0;
       lastBeatKeyRef.current = '';
@@ -274,7 +290,7 @@ export default function App() {
           sourceFormat: 'pdf',
         };
         if (skippedSheets.length > 0) {
-          notice = `PDF convertido (página(s) sin pentagramas omitidas: ${skippedSheets.join(', ')})`;
+          notice = `${t.stage.pdfSkippedPrefix} ${skippedSheets.join(', ')})`;
         }
       } else if (lower.endsWith('.mxl')) {
         const buffer = await file.arrayBuffer();
@@ -296,17 +312,15 @@ export default function App() {
           sourceFormat: 'midi',
         };
       } else {
-        throw new Error(
-          'Formato no soportado. Usa archivos .pdf, .musicxml, .xml, .mxl, .mid o .midi.',
-        );
+        throw new Error(t.stage.unsupportedFormatError);
       }
 
       setCustomScores((prev) => [parsed, ...prev.filter((s) => s.id !== parsed.id)]);
       await saveScoreToLibrary(parsed);
-      setPdfNotice(notice ?? `Guardada en "Mi biblioteca" de este dispositivo.`);
+      setPdfNotice(notice ?? t.stage.savedToDeviceNotice);
       loadScore(parsed);
     },
-    [loadScore],
+    [loadScore, t.stage.pdfSkippedPrefix, t.stage.savedToDeviceNotice, t.stage.unsupportedFormatError],
   );
 
   const handleDeleteSavedScore = useCallback(
@@ -423,11 +437,9 @@ export default function App() {
       setMidiDevices(devices);
       setActiveMidiDeviceId(webMidi.getActiveDeviceId());
     } catch (err) {
-      setMidiError(
-        err instanceof Error ? err.message : 'No se pudo acceder a los dispositivos MIDI.',
-      );
+      setMidiError(err instanceof Error ? err.message : t.midiModal.genericMidiError);
     }
-  }, []);
+  }, [t.midiModal.genericMidiError]);
 
   const handleSelectMidiDevice = useCallback((id: string | null) => {
     webMidi.selectDevice(id);
@@ -636,6 +648,13 @@ export default function App() {
       .join(' + ');
   }, [waitTargetNotes, noteNamingMode, preferFlats]);
 
+  const handleSheetRenderError = useCallback(() => {
+    setSheetUnavailable(true);
+  }, []);
+
+  const activeDisplayTitle =
+    TRANSLATIONS[language].builtInScores[activeScore.id]?.title ?? activeScore.title;
+
   return (
     <div className="app-shell">
       <HeaderBar
@@ -652,39 +671,45 @@ export default function App() {
         keyboardViewMode={keyboardViewMode}
         onChangeKeyboardViewMode={setKeyboardViewMode}
         showSheetMusic={showSheetMusic}
-        onToggleSheetMusic={() => setShowSheetMusic((v) => !v)}
+        sheetAvailable={!sheetUnavailable}
+        onToggleSheetMusic={() => {
+          if (!sheetUnavailable) setShowSheetMusic((v) => !v);
+        }}
+        language={language}
+        onChangeLanguage={setLanguage}
       />
 
       <main className="stage">
-        {showSheetMusic ? (
-          <SheetMusicPanel
-            score={activeScore}
-            currentTimeRef={currentTimeRef}
-            isPlaying={isPlaying}
-            onToggleCollapse={() => setShowSheetMusic(false)}
-          />
-        ) : (
-          <CollapsedSheetBanner
-            title={activeScore.title}
-            onExpand={() => setShowSheetMusic(true)}
-          />
-        )}
+        {!sheetUnavailable &&
+          (showSheetMusic ? (
+            <SheetMusicPanel
+              score={activeScore}
+              displayTitle={activeDisplayTitle}
+              language={language}
+              currentTimeRef={currentTimeRef}
+              isPlaying={isPlaying}
+              onToggleCollapse={() => setShowSheetMusic(false)}
+              onRenderError={handleSheetRenderError}
+            />
+          ) : (
+            <CollapsedSheetBanner
+              title={activeDisplayTitle}
+              language={language}
+              onExpand={() => setShowSheetMusic(true)}
+            />
+          ))}
 
         <div className="piano-stage">
           {waitTargetNotes.size > 0 && (
             <div className="wait-banner" role="status" aria-live="polite">
-              Toca: <strong>{waitLabel}</strong>
+              {t.stage.waitPlayPrefix} <strong>{waitLabel}</strong>
             </div>
           )}
 
           {(pdfNotice || activeScore.strippedNonPianoParts) && (
             <div className="strip-toast" role="status">
-              {pdfNotice
-                ? pdfNotice
-                : 'Modo solo piano: se omitieron pistas de voz/guitarra.'}
-              {pdfNotice && activeScore.strippedNonPianoParts
-                ? ' · Modo solo piano activo.'
-                : ''}
+              {pdfNotice ? pdfNotice : t.stage.pianoOnlyNotice}
+              {pdfNotice && activeScore.strippedNonPianoParts ? t.stage.pianoOnlySuffix : ''}
             </div>
           )}
 
@@ -693,18 +718,19 @@ export default function App() {
             aria-live="polite"
           >
             {audioStatus === 'ready'
-              ? 'Piano acústico cargado'
+              ? t.stage.audioReady
               : audioStatus === 'loading'
-                ? 'Cargando samples de piano…'
+                ? t.stage.audioLoading
                 : audioStatus === 'fallback'
-                  ? 'Síntesis local activa'
-                  : 'Pulsa Reproducir o una tecla'}
+                  ? t.stage.audioFallback
+                  : t.stage.audioIdle}
           </div>
 
           <FallingNotesCanvas
             notes={activeScore.notes}
             measures={activeScore.measures}
             layout={pianoLayout}
+            language={language}
             currentTimeRef={currentTimeRef}
             rightHandEnabled={rightHandEnabled}
             leftHandEnabled={leftHandEnabled}
@@ -718,6 +744,7 @@ export default function App() {
 
           <PianoKeyboard
             layout={pianoLayout}
+            language={language}
             noteNamingMode={noteNamingMode}
             preferFlats={preferFlats}
             activeSongNotes={activeSongNotes}
@@ -732,6 +759,7 @@ export default function App() {
       </main>
 
       <PracticeControls
+        language={language}
         isPlaying={isPlaying}
         onTogglePlay={togglePlay}
         onRestart={handleRestart}
@@ -789,6 +817,7 @@ export default function App() {
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
+        language={language}
         activeScoreId={activeScore.id}
         savedScores={customScores}
         onSelectSaved={handleSelectScore}
@@ -800,6 +829,7 @@ export default function App() {
       <MidiModal
         open={midiOpen}
         onClose={() => setMidiOpen(false)}
+        language={language}
         supported={webMidi.isSupported()}
         devices={midiDevices}
         activeDeviceId={activeMidiDeviceId}

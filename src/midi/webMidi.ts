@@ -8,7 +8,7 @@ export interface MidiMessageHandlers {
 }
 
 /**
- * Web MIDI API manager tailored for USB-MIDI pianos such as the Kawai KDP 120.
+ * Web MIDI API manager for USB-MIDI and Bluetooth MIDI digital pianos.
  * Gracefully degrades on browsers without Web MIDI support (e.g. Safari).
  */
 export class WebMidiManager {
@@ -38,19 +38,16 @@ export class WebMidiManager {
       devices.push({
         id: input.id,
         name,
-        manufacturer: input.manufacturer || 'Desconocido',
+        manufacturer: input.manufacturer || '',
         state: input.state === 'connected' ? 'connected' : 'disconnected',
-        isKawai: /kawai|kdp/i.test(`${name} ${input.manufacturer ?? ''}`),
       });
     });
-    // Sort Kawai devices first
-    devices.sort((a, b) => Number(b.isKawai) - Number(a.isKawai));
     return devices;
   }
 
   async connect(): Promise<MidiDeviceInfo[]> {
     if (!this.supported) {
-      throw new Error('Tu navegador no soporta Web MIDI API. Prueba con Chrome, Edge o Brave.');
+      throw new Error('Web MIDI API is not supported in this browser. Try Chrome, Edge, or Brave.');
     }
 
     if (!this.midiAccess) {
@@ -60,7 +57,7 @@ export class WebMidiManager {
         if (this.activeDeviceId && !devices.some((d) => d.id === this.activeDeviceId && d.state === 'connected')) {
           this.selectDevice(null);
         } else if (!this.activeDeviceId) {
-          const preferred = devices.find((d) => d.isKawai && d.state === 'connected') ?? devices.find((d) => d.state === 'connected');
+          const preferred = devices.find((d) => d.state === 'connected');
           if (preferred) this.selectDevice(preferred.id);
         }
         this.handlers.onDevicesChange?.(devices, this.activeDeviceId);
@@ -69,9 +66,7 @@ export class WebMidiManager {
 
     const devices = this.getDevices();
     if (!this.activeDeviceId) {
-      const preferred =
-        devices.find((d) => d.isKawai && d.state === 'connected') ??
-        devices.find((d) => d.state === 'connected');
+      const preferred = devices.find((d) => d.state === 'connected');
       if (preferred) {
         this.selectDevice(preferred.id);
       }

@@ -227,7 +227,7 @@ export function createIdleWaitState(nextNoteIndex = 0): WaitModeState {
 }
 
 /**
- * Applies a user note press (from Kawai KDP 120 MIDI or clicking the on-screen keyboard)
+ * Applies a user note press (from MIDI input or clicking the on-screen keyboard)
  * against the active Wait Mode chord. Supports forgiving arpeggiated chord rolls:
  * each required pitch is marked satisfied once hit.
  */

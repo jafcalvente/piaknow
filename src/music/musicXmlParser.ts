@@ -1,5 +1,5 @@
 import type { Hand, MeasureInfo, ParsedScore, PianoNote } from '../types/music';
-import { KAWAI_MAX_MIDI, KAWAI_MIN_MIDI } from './pianoLayout';
+import { PIANO_MAX_MIDI, PIANO_MIN_MIDI } from './pianoLayout';
 
 const STEP_TO_SEMITONE: Record<string, number> = {
   C: 0,
@@ -306,7 +306,7 @@ function pitchToMidi(pitchEl: Element): { midi: number; preferFlat: boolean | un
   const alter = alterText ? Number.parseFloat(alterText) : 0;
 
   const rawMidi = (octave + 1) * 12 + STEP_TO_SEMITONE[step] + Math.round(alter);
-  const midi = Math.max(KAWAI_MIN_MIDI, Math.min(KAWAI_MAX_MIDI, rawMidi));
+  const midi = Math.max(PIANO_MIN_MIDI, Math.min(PIANO_MAX_MIDI, rawMidi));
   const preferFlat = alter < 0 ? true : alter > 0 ? false : undefined;
 
   return { midi, preferFlat };

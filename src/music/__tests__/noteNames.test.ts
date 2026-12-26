@@ -20,7 +20,7 @@ describe('noteNames', () => {
     expect(formatNoteName(70, 'solfege', { preferFlats: true })).toBe('Sib');
   });
 
-  it('correctly classifies Kawai KDP 120 bounds A0 (21) and C8 (108)', () => {
+  it('correctly classifies standard 88-key bounds A0 (21) and C8 (108)', () => {
     expect(formatNoteName(21, 'solfege', { includeOctave: true })).toBe('La0');
     expect(formatNoteName(21, 'letter', { includeOctave: true })).toBe('A0');
     expect(formatNoteName(108, 'solfege', { includeOctave: true })).toBe('Do8');

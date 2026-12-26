@@ -136,13 +136,18 @@ select:focus-visible {
   transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   background: var(--bg-surface-hover);
   border-color: var(--border-strong);
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -455,7 +460,7 @@ select:focus-visible {
   gap: 0.4rem;
 }
 
-/* Piano Keyboard (Kawai KDP 120 authentic proportion strip) */
+/* Piano Keyboard (standard 88-key authentic proportion strip) */
 .keyboard-wrapper {
   position: relative;
   height: var(--keyboard-h);
@@ -1153,7 +1158,7 @@ dialog.app-dialog::backdrop {
   color: #fda4af;
 }
 
-/* Tablet landscape responsive polish (next to Kawai KDP 120) */
+/* Tablet landscape responsive polish (next to digital piano) */
 @media (max-width: 1180px) {
   :root {
     --header-h: 50px;

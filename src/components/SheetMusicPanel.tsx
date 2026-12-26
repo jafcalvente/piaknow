@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { ChevronDown, ChevronUp, Download, Info, ZoomIn, ZoomOut } from 'lucide-react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { downloadCleanedMxl } from '../music/pdfOmrClient';
 import type { MeasureInfo, ParsedScore } from '../types/music';
 
 interface SheetMusicPanelProps {
   score: ParsedScore;
+  displayTitle: string;
+  language: Language;
   currentTimeRef: React.MutableRefObject<number>;
   isPlaying: boolean;
   onToggleCollapse: () => void;
+  onRenderError: () => void;
 }
 
 interface CursorStepEntry {
@@ -57,26 +61,40 @@ function buildCursorTimeline(
 
 export function SheetMusicPanel({
   score,
+  displayTitle,
+  language,
   currentTimeRef,
   isPlaying,
   onToggleCollapse,
+  onRenderError,
 }: SheetMusicPanelProps) {
+  const t = TRANSLATIONS[language].sheet;
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const timelineRef = useRef<CursorStepEntry[]>([]);
   const lastStepRef = useRef<number>(-1);
+  const onRenderErrorRef = useRef(onRenderError);
+  onRenderErrorRef.current = onRenderError;
+
   const [zoom, setZoom] = useState<number>(0.78);
   const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<boolean>(false);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    if (!score.musicXml?.trim()) {
+      setLoading(false);
+      setFailed(true);
+      onRenderErrorRef.current();
+      return;
+    }
+
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setFailed(false);
     lastStepRef.current = -1;
     timelineRef.current = [];
 
@@ -111,19 +129,19 @@ export function SheetMusicPanel({
         if (cancelled) return;
         osmd.Zoom = zoom;
         osmd.render();
+        if (!container.querySelector('svg')) {
+          throw new Error('No SVG output generated.');
+        }
         osmd.cursor.show();
         timelineRef.current = buildCursorTimeline(osmd, score.measures);
         lastStepRef.current = 0;
         setLoading(false);
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        setError(
-          err instanceof Error
-            ? `No se pudo renderizar la partitura: ${err.message}`
-            : 'No se pudo renderizar la partitura.',
-        );
+        setFailed(true);
         setLoading(false);
+        onRenderErrorRef.current();
       });
 
     return () => {
@@ -144,7 +162,7 @@ export function SheetMusicPanel({
   // Re-render smoothly on zoom change
   useEffect(() => {
     const osmd = osmdRef.current;
-    if (!osmd || loading || error) return;
+    if (!osmd || loading || failed) return;
     try {
       osmd.Zoom = zoom;
       osmd.render();
@@ -154,7 +172,7 @@ export function SheetMusicPanel({
     } catch {
       // Ignore transient zoom render errors
     }
-  }, [zoom, loading, error, score.measures]);
+  }, [zoom, loading, failed, score.measures]);
 
   // Synchronize OSMD cursor to real-time playback clock
   useEffect(() => {
@@ -164,14 +182,14 @@ export function SheetMusicPanel({
       const osmd = osmdRef.current;
       const entries = timelineRef.current;
       if (osmd && entries.length > 0 && osmd.cursor) {
-        const t = currentTimeRef.current;
-        // Binary search for latest entry with timeSec <= t + 0.02
+        const tSec = currentTimeRef.current;
+        // Binary search for latest entry with timeSec <= tSec + 0.02
         let lo = 0;
         let hi = entries.length - 1;
         let targetIdx = 0;
         while (lo <= hi) {
           const mid = (lo + hi) >> 1;
-          if (entries[mid].timeSec <= t + 0.02) {
+          if (entries[mid].timeSec <= tSec + 0.02) {
             targetIdx = mid;
             lo = mid + 1;
           } else {
@@ -224,25 +242,25 @@ export function SheetMusicPanel({
     return () => window.cancelAnimationFrame(rafId);
   }, [currentTimeRef, isPlaying]);
 
+  if (failed) return null;
+
   return (
-    <section className="sheet-panel" aria-label="Partitura tradicional sincronizada">
+    <section className="sheet-panel" aria-label={t.ariaLabel}>
       <div className="sheet-toolbar">
         <div className="sheet-toolbar-left">
-          <strong>{score.title}</strong>
+          <strong>{displayTitle}</strong>
           <span style={{ color: '#64748b' }}>— {score.composer}</span>
           {score.isGeneratedSheetFromMidi && (
-            <span className="sheet-badge warn" title="Cuantizada automáticamente a rejilla de semicorcheas desde un archivo MIDI">
+            <span className="sheet-badge warn" title={t.generatedFromMidiTitle}>
               <Info size={11} aria-hidden="true" />
-              Vista generada desde MIDI
+              {t.generatedFromMidiBadge}
             </span>
           )}
           {score.strippedNonPianoParts && (
-            <span className="sheet-badge">
-              Solo piano (pentagramas extra omitidos)
-            </span>
+            <span className="sheet-badge">{t.strippedPartsBadge}</span>
           )}
           {score.sourceFormat === 'pdf' && (
-            <span className="sheet-badge">PDF → Audiveris</span>
+            <span className="sheet-badge">{t.pdfEngineBadge}</span>
           )}
         </div>
 
@@ -251,15 +269,15 @@ export function SheetMusicPanel({
             type="button"
             className="sheet-btn"
             onClick={() => void downloadCleanedMxl(score)}
-            title="Descargar esta partitura limpia (solo piano) en formato .mxl para reutilizarla sin servidor"
+            title={t.downloadMxlTitle}
           >
             <Download size={13} aria-hidden="true" />
-            Descargar .mxl
+            {t.downloadMxlBtn}
           </button>
           <button
             type="button"
             className="sheet-btn"
-            aria-label="Reducir zoom de partitura"
+            aria-label={t.zoomOutAria}
             onClick={() => setZoom((z) => Math.max(0.45, Math.round((z - 0.1) * 100) / 100))}
           >
             <ZoomOut size={13} aria-hidden="true" />
@@ -270,7 +288,7 @@ export function SheetMusicPanel({
           <button
             type="button"
             className="sheet-btn"
-            aria-label="Aumentar zoom de partitura"
+            aria-label={t.zoomInAria}
             onClick={() => setZoom((z) => Math.min(1.4, Math.round((z + 0.1) * 100) / 100))}
           >
             <ZoomIn size={13} aria-hidden="true" />
@@ -279,17 +297,16 @@ export function SheetMusicPanel({
             type="button"
             className="sheet-btn"
             onClick={onToggleCollapse}
-            title="Ocultar partitura para ampliar las barras cayendo"
+            title={t.hideTitle}
           >
             <ChevronUp size={13} aria-hidden="true" />
-            Ocultar
+            {t.hideBtn}
           </button>
         </div>
       </div>
 
       <div ref={scrollRef} className="sheet-scroll">
-        {loading && <div className="sheet-loading">Renderizando partitura…</div>}
-        {error && <div className="sheet-error">{error}</div>}
+        {loading && <div className="sheet-loading">{t.rendering}</div>}
         <div
           ref={containerRef}
           className="osmd-container"
@@ -302,11 +319,14 @@ export function SheetMusicPanel({
 
 export function CollapsedSheetBanner({
   title,
+  language,
   onExpand,
 }: {
   title: string;
+  language: Language;
   onExpand: () => void;
 }) {
+  const t = TRANSLATIONS[language].sheet;
   return (
     <div
       style={{
@@ -321,11 +341,11 @@ export function CollapsedSheetBanner({
       }}
     >
       <span>
-        Partitura oculta · <strong style={{ color: 'var(--text-primary)' }}>{title}</strong>
+        {t.hiddenBannerPrefix} · <strong style={{ color: 'var(--text-primary)' }}>{title}</strong>
       </span>
       <button type="button" className="btn" style={{ height: '24px', fontSize: '0.72rem' }} onClick={onExpand}>
         <ChevronDown size={13} aria-hidden="true" />
-        Mostrar partitura
+        {t.showBtn}
       </button>
     </div>
   );

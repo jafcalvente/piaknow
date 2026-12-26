@@ -1,9 +1,9 @@
 import { isBlackKey } from './noteNames';
 
-/** Standard 88-key Kawai KDP 120 range: A0 (21) to C8 (108) */
-export const KAWAI_MIN_MIDI = 21;
-export const KAWAI_MAX_MIDI = 108;
-export const KAWAI_TOTAL_KEYS = KAWAI_MAX_MIDI - KAWAI_MIN_MIDI + 1; // 88
+/** Standard 88-key piano range: A0 (21) to C8 (108) */
+export const PIANO_MIN_MIDI = 21;
+export const PIANO_MAX_MIDI = 108;
+export const PIANO_TOTAL_KEYS = PIANO_MAX_MIDI - PIANO_MIN_MIDI + 1; // 88
 
 export interface KeyLayoutEntry {
   midi: number;
@@ -52,15 +52,15 @@ const BLACK_TO_WHITE_WIDTH_RATIO = 0.62;
  * Shared between FallingNotesCanvas and PianoKeyboard to guarantee pixel-exact alignment.
  */
 export function computePianoLayout(
-  rawMinMidi: number = KAWAI_MIN_MIDI,
-  rawMaxMidi: number = KAWAI_MAX_MIDI,
+  rawMinMidi: number = PIANO_MIN_MIDI,
+  rawMaxMidi: number = PIANO_MAX_MIDI,
 ): PianoLayout {
-  let minMidi = Math.max(KAWAI_MIN_MIDI, Math.min(KAWAI_MAX_MIDI, Math.floor(rawMinMidi)));
-  let maxMidi = Math.max(minMidi, Math.min(KAWAI_MAX_MIDI, Math.floor(rawMaxMidi)));
+  let minMidi = Math.max(PIANO_MIN_MIDI, Math.min(PIANO_MAX_MIDI, Math.floor(rawMinMidi)));
+  let maxMidi = Math.max(minMidi, Math.min(PIANO_MAX_MIDI, Math.floor(rawMaxMidi)));
 
   // Snap outer edges to white keys so the keyboard never clips a half black key
-  if (isBlackKey(minMidi) && minMidi > KAWAI_MIN_MIDI) minMidi -= 1;
-  if (isBlackKey(maxMidi) && maxMidi < KAWAI_MAX_MIDI) maxMidi += 1;
+  if (isBlackKey(minMidi) && minMidi > PIANO_MIN_MIDI) minMidi -= 1;
+  if (isBlackKey(maxMidi) && maxMidi < PIANO_MAX_MIDI) maxMidi += 1;
 
   const whiteMidis: number[] = [];
   for (let m = minMidi; m <= maxMidi; m += 1) {
@@ -130,41 +130,41 @@ export function computePianoLayout(
 
 /**
  * Expands a song's [minNoteMidi, maxNoteMidi] range outward by 2 white keys
- * on each side (at least ~2 octaves wide) while clamped to the Kawai KDP 120 88 keys.
+ * on each side (at least ~2 octaves wide) while clamped to the standard 88 keys.
  */
 export function computeSongKeyRange(
   minNoteMidi: number,
   maxNoteMidi: number,
   whitePadding: number = 2,
 ): { minMidi: number; maxMidi: number } {
-  let lo = Math.max(KAWAI_MIN_MIDI, Math.min(KAWAI_MAX_MIDI, Math.floor(minNoteMidi)));
-  let hi = Math.max(lo, Math.min(KAWAI_MAX_MIDI, Math.floor(maxNoteMidi)));
+  let lo = Math.max(PIANO_MIN_MIDI, Math.min(PIANO_MAX_MIDI, Math.floor(minNoteMidi)));
+  let hi = Math.max(lo, Math.min(PIANO_MAX_MIDI, Math.floor(maxNoteMidi)));
 
   // Pad outward by white keys on the left
   let addedLeft = 0;
-  while (lo > KAWAI_MIN_MIDI && addedLeft < whitePadding) {
+  while (lo > PIANO_MIN_MIDI && addedLeft < whitePadding) {
     lo -= 1;
     if (!isBlackKey(lo)) addedLeft += 1;
   }
-  while (lo > KAWAI_MIN_MIDI && isBlackKey(lo)) lo -= 1;
+  while (lo > PIANO_MIN_MIDI && isBlackKey(lo)) lo -= 1;
 
   // Pad outward by white keys on the right
   let addedRight = 0;
-  while (hi < KAWAI_MAX_MIDI && addedRight < whitePadding) {
+  while (hi < PIANO_MAX_MIDI && addedRight < whitePadding) {
     hi += 1;
     if (!isBlackKey(hi)) addedRight += 1;
   }
-  while (hi < KAWAI_MAX_MIDI && isBlackKey(hi)) hi += 1;
+  while (hi < PIANO_MAX_MIDI && isBlackKey(hi)) hi += 1;
 
   // Ensure a reasonable minimum span of ~2 octaves (24 semitones)
-  while (hi - lo < 24 && (lo > KAWAI_MIN_MIDI || hi < KAWAI_MAX_MIDI)) {
-    if (lo > KAWAI_MIN_MIDI) {
+  while (hi - lo < 24 && (lo > PIANO_MIN_MIDI || hi < PIANO_MAX_MIDI)) {
+    if (lo > PIANO_MIN_MIDI) {
       lo -= 1;
-      while (lo > KAWAI_MIN_MIDI && isBlackKey(lo)) lo -= 1;
+      while (lo > PIANO_MIN_MIDI && isBlackKey(lo)) lo -= 1;
     }
-    if (hi - lo < 24 && hi < KAWAI_MAX_MIDI) {
+    if (hi - lo < 24 && hi < PIANO_MAX_MIDI) {
       hi += 1;
-      while (hi < KAWAI_MAX_MIDI && isBlackKey(hi)) hi += 1;
+      while (hi < PIANO_MAX_MIDI && isBlackKey(hi)) hi += 1;
     }
   }
 

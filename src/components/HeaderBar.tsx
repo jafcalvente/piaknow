@@ -4,6 +4,7 @@ import {
   Upload,
   Usb,
 } from 'lucide-react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import type {
   KeyboardViewMode,
   NoteNamingMode,
@@ -30,7 +31,10 @@ interface HeaderBarProps {
   keyboardViewMode: KeyboardViewMode;
   onChangeKeyboardViewMode: (mode: KeyboardViewMode) => void;
   showSheetMusic: boolean;
+  sheetAvailable: boolean;
   onToggleSheetMusic: () => void;
+  language: Language;
+  onChangeLanguage: (lang: Language) => void;
 }
 
 export function HeaderBar({
@@ -47,8 +51,13 @@ export function HeaderBar({
   keyboardViewMode,
   onChangeKeyboardViewMode,
   showSheetMusic,
+  sheetAvailable,
   onToggleSheetMusic,
+  language,
+  onChangeLanguage,
 }: HeaderBarProps) {
+  const t = TRANSLATIONS[language].header;
+
   return (
     <header className="header-bar">
       <div className="header-left">
@@ -60,12 +69,12 @@ export function HeaderBar({
             <div className="brand-name">
               Pia<span>Know</span>
             </div>
-            <div className="brand-sub">Kawai KDP 120 · 88 teclas</div>
+            <div className="brand-sub">{t.subtitle88Keys}</div>
           </div>
         </div>
 
         <label className="sr-only" htmlFor="score-picker">
-          Seleccionar pieza
+          {t.selectPieceAria}
         </label>
         <select
           id="score-picker"
@@ -74,7 +83,7 @@ export function HeaderBar({
           onChange={(e) => onSelectScore(e.target.value)}
         >
           {savedScores.length > 0 && (
-            <optgroup label="Mi biblioteca (este dispositivo)">
+            <optgroup label={t.savedGroupLabel}>
               {savedScores.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.title} — {s.composer}
@@ -82,7 +91,7 @@ export function HeaderBar({
               ))}
             </optgroup>
           )}
-          <optgroup label="Biblioteca integrada">
+          <optgroup label={t.builtInGroupLabel}>
             {builtInScores.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.title} — {s.composer}
@@ -95,10 +104,10 @@ export function HeaderBar({
           type="button"
           className="btn"
           onClick={onOpenImport}
-          title="Importar MusicXML (.xml, .musicxml, .mxl) o MIDI (.mid)"
+          title={t.importTitle}
         >
           <Upload size={14} aria-hidden="true" />
-          Importar
+          {t.importBtn}
         </button>
       </div>
 
@@ -106,7 +115,7 @@ export function HeaderBar({
         <div
           className="segmented"
           role="group"
-          aria-label="Nomenclatura de las notas"
+          aria-label={t.namingAria}
         >
           <button
             type="button"
@@ -127,44 +136,68 @@ export function HeaderBar({
             aria-pressed={noteNamingMode === 'none'}
             onClick={() => onChangeNoteNamingMode('none')}
           >
-            Oculto
+            {t.namingHidden}
           </button>
         </div>
 
         <div
           className="segmented"
           role="group"
-          aria-label="Vista del teclado"
+          aria-label={t.keyboardViewAria}
         >
           <button
             type="button"
             aria-pressed={keyboardViewMode === 'full88'}
             onClick={() => onChangeKeyboardViewMode('full88')}
-            title="Mostrar las 88 teclas completas (La0 - Do8)"
+            title={t.full88Title}
           >
-            88 teclas
+            {t.full88}
           </button>
           <button
             type="button"
             aria-pressed={keyboardViewMode === 'songRange'}
             onClick={() => onChangeKeyboardViewMode('songRange')}
-            title="Hacer zoom al rango de teclas usado por la pieza"
+            title={t.songRangeTitle}
           >
-            Zoom canción
+            {t.songRange}
           </button>
         </div>
       </div>
 
       <div className="header-right">
+        <div
+          className="segmented"
+          role="group"
+          aria-label={t.languageAria}
+        >
+          <button
+            type="button"
+            aria-pressed={language === 'es'}
+            onClick={() => onChangeLanguage('es')}
+            title="Español"
+          >
+            ES
+          </button>
+          <button
+            type="button"
+            aria-pressed={language === 'en'}
+            onClick={() => onChangeLanguage('en')}
+            title="English"
+          >
+            EN
+          </button>
+        </div>
+
         <button
           type="button"
-          className={`btn ${showSheetMusic ? 'btn-active-rh' : ''}`}
-          aria-pressed={showSheetMusic}
+          className={`btn ${sheetAvailable && showSheetMusic ? 'btn-active-rh' : ''}`}
+          aria-pressed={sheetAvailable && showSheetMusic}
+          disabled={!sheetAvailable}
           onClick={onToggleSheetMusic}
-          title="Mostrar u ocultar la partitura superior"
+          title={sheetAvailable ? t.sheetTitleToggle : t.sheetUnavailableTitle}
         >
           <FileMusic size={14} aria-hidden="true" />
-          Partitura
+          {t.sheetBtn}
         </button>
 
         <button
@@ -173,8 +206,8 @@ export function HeaderBar({
           onClick={onOpenMidi}
           title={
             midiConnected
-              ? `MIDI conectado: ${midiDeviceName ?? 'Dispositivo'}`
-              : 'Conectar teclado USB-MIDI (Kawai KDP 120)'
+              ? t.midiConnectedTitle(midiDeviceName ?? t.midiBtn)
+              : t.midiDisconnectedTitle
           }
         >
           <span
@@ -182,7 +215,7 @@ export function HeaderBar({
             aria-hidden="true"
           />
           <Usb size={14} aria-hidden="true" />
-          {midiConnected ? (midiDeviceName?.slice(0, 14) || 'MIDI activo') : 'MIDI'}
+          {midiConnected ? (midiDeviceName?.slice(0, 14) || t.midiActiveFallback) : t.midiBtn}
         </button>
       </div>
     </header>

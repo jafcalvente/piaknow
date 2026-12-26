@@ -10,9 +10,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { formatTimeSeconds } from '../music/noteNames';
 
 interface PracticeControlsProps {
+  language: Language;
   isPlaying: boolean;
   onTogglePlay: () => void;
   onRestart: () => void;
@@ -51,6 +53,7 @@ function syncSliderVars(el: HTMLInputElement | null, value: number, min: number,
 }
 
 export function PracticeControls({
+  language,
   isPlaying,
   onTogglePlay,
   onRestart,
@@ -80,6 +83,7 @@ export function PracticeControls({
   volume,
   onChangeVolume,
 }: PracticeControlsProps) {
+  const t = TRANSLATIONS[language].controls;
   const timelineRef = useRef<HTMLInputElement>(null);
   const speedRef = useRef<HTMLInputElement>(null);
   const volumeRef = useRef<HTMLInputElement>(null);
@@ -108,7 +112,7 @@ export function PracticeControls({
   );
 
   return (
-    <section className="controls-deck" aria-label="Controles de reproducción y práctica">
+    <section className="controls-deck" aria-label={t.sectionAria}>
       {/* Timeline Scrubber */}
       <div className="timeline-row">
         <div className="time-readout" aria-live="off">
@@ -126,7 +130,7 @@ export function PracticeControls({
             />
           )}
           <label className="sr-only" htmlFor="timeline-slider">
-            Posición en la pieza
+            {t.timelineAria}
           </label>
           <input
             ref={timelineRef}
@@ -137,7 +141,10 @@ export function PracticeControls({
             max={safeDuration}
             step={0.05}
             value={Math.min(currentTime, safeDuration)}
-            aria-valuetext={`${formatTimeSeconds(currentTime)} de ${formatTimeSeconds(duration)}`}
+            aria-valuetext={t.timelineValueText(
+              formatTimeSeconds(currentTime),
+              formatTimeSeconds(duration),
+            )}
             onChange={(e) => {
               const v = Number.parseFloat(e.target.value);
               syncSliderVars(e.currentTarget, v, 0, safeDuration);
@@ -146,7 +153,7 @@ export function PracticeControls({
           />
         </div>
         <div className="measure-badge">
-          Compás <strong>{currentMeasure}</strong>/{totalMeasures}
+          {t.measureLabel} <strong>{currentMeasure}</strong>/{totalMeasures}
         </div>
       </div>
 
@@ -158,18 +165,18 @@ export function PracticeControls({
             type="button"
             className="btn btn-primary play-btn"
             onClick={onTogglePlay}
-            title={isPlaying ? 'Pausar (Espacio)' : 'Reproducir (Espacio)'}
+            title={isPlaying ? t.pauseTitle : t.playTitle}
           >
             {isPlaying ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {isPlaying ? 'Pausa' : 'Reproducir'}
+            {isPlaying ? t.pause : t.play}
           </button>
 
           <button
             type="button"
             className="btn btn-icon"
             onClick={onRestart}
-            aria-label="Reiniciar pieza"
-            title="Reiniciar (R)"
+            aria-label={t.restartAria}
+            title={t.restartTitle}
           >
             <RotateCcw size={15} aria-hidden="true" />
           </button>
@@ -181,11 +188,11 @@ export function PracticeControls({
             className={`btn ${leftHandEnabled ? 'btn-active-lh' : 'btn-muted'}`}
             aria-pressed={leftHandEnabled}
             onClick={onToggleLeftHand}
-            title="Activar/silenciar Mano Izquierda (clave de Fa)"
+            title={t.leftHandTitle}
           >
             <span className="dot-indicator lh" aria-hidden="true" />
             <Hand size={13} aria-hidden="true" />
-            MI
+            {t.leftHandShort}
           </button>
 
           <button
@@ -193,11 +200,11 @@ export function PracticeControls({
             className={`btn ${rightHandEnabled ? 'btn-active-rh' : 'btn-muted'}`}
             aria-pressed={rightHandEnabled}
             onClick={onToggleRightHand}
-            title="Activar/silenciar Mano Derecha (clave de Sol)"
+            title={t.rightHandTitle}
           >
             <span className="dot-indicator rh" aria-hidden="true" />
             <Hand size={13} aria-hidden="true" />
-            MD
+            {t.rightHandShort}
           </button>
 
           <div className="control-divider" aria-hidden="true" />
@@ -207,10 +214,10 @@ export function PracticeControls({
             className={`btn ${waitModeEnabled ? 'btn-active-wait' : ''}`}
             aria-pressed={waitModeEnabled}
             onClick={onToggleWaitMode}
-            title="Pausa en cada nota hasta que la toques en tu piano o pantalla"
+            title={t.waitModeTitle}
           >
             <Timer size={14} aria-hidden="true" />
-            Modo Espera
+            {t.waitMode}
           </button>
 
           <button
@@ -218,15 +225,15 @@ export function PracticeControls({
             className={`btn ${loopEnabled ? 'btn-active-loop' : ''}`}
             aria-pressed={loopEnabled}
             onClick={onToggleLoop}
-            title="Repetir en bucle el rango de compases A–B"
+            title={t.loopABTitle}
           >
             <Repeat size={14} aria-hidden="true" />
-            Bucle A-B
+            {t.loopAB}
           </button>
 
-          <div className="loop-inputs" aria-label="Rango de compases del bucle">
+          <div className="loop-inputs" aria-label={t.loopRangeAria}>
             <label className="sr-only" htmlFor="loop-start">
-              Compás inicial del bucle
+              {t.loopStartAria}
             </label>
             <input
               id="loop-start"
@@ -242,7 +249,7 @@ export function PracticeControls({
             />
             <span>–</span>
             <label className="sr-only" htmlFor="loop-end">
-              Compás final del bucle
+              {t.loopEndAria}
             </label>
             <input
               id="loop-end"
@@ -262,7 +269,7 @@ export function PracticeControls({
         {/* Speed + Metronome + Volume */}
         <div className="controls-group">
           <div className="inline-slider-group">
-            <label htmlFor="speed-slider">Vel.</label>
+            <label htmlFor="speed-slider">{t.speedLabel}</label>
             <input
               ref={speedRef}
               id="speed-slider"
@@ -272,7 +279,7 @@ export function PracticeControls({
               max={150}
               step={5}
               value={speedPct}
-              aria-valuetext={`${speedPct} por ciento, ${effectiveBpm} pulsaciones por minuto`}
+              aria-valuetext={t.speedValueText(speedPct, effectiveBpm)}
               onChange={(e) => {
                 const v = Number.parseInt(e.target.value, 10);
                 syncSliderVars(e.currentTarget, v, 25, 150);
@@ -281,11 +288,11 @@ export function PracticeControls({
             />
             <output htmlFor="speed-slider">{speedPct}%</output>
             <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
-              {effectiveBpm} BPM
+              {effectiveBpm} {t.bpmUnit}
             </span>
           </div>
 
-          <div className="segmented" role="group" aria-label="Velocidad rápida">
+          <div className="segmented" role="group" aria-label={t.speedPresetsAria}>
             {[50, 75, 100].map((pct) => (
               <button
                 key={pct}
@@ -302,8 +309,8 @@ export function PracticeControls({
             type="button"
             className={`btn btn-icon ${metronomeEnabled ? 'btn-active-metro' : ''}`}
             aria-pressed={metronomeEnabled}
-            aria-label="Metrónomo"
-            title="Activar/desactivar metrónomo"
+            aria-label={t.metronomeAria}
+            title={t.metronomeTitle}
             onClick={onToggleMetronome}
           >
             <Bell size={14} aria-hidden="true" />
@@ -313,13 +320,13 @@ export function PracticeControls({
             <button
               type="button"
               className="btn btn-icon"
-              aria-label={volume === 0 ? 'Reactivar sonido' : 'Silenciar'}
+              aria-label={volume === 0 ? t.unmuteAria : t.muteAria}
               onClick={() => onChangeVolume(volume === 0 ? 0.8 : 0)}
             >
               {volume === 0 ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
             </button>
             <label className="sr-only" htmlFor="volume-slider">
-              Volumen
+              {t.volumeAria}
             </label>
             <input
               ref={volumeRef}
@@ -330,7 +337,7 @@ export function PracticeControls({
               max={100}
               step={1}
               value={volumePct}
-              aria-valuetext={`${volumePct} por ciento`}
+              aria-valuetext={t.volumeValueText(volumePct)}
               onChange={(e) => {
                 const v = Number.parseInt(e.target.value, 10);
                 syncSliderVars(e.currentTarget, v, 0, 100);

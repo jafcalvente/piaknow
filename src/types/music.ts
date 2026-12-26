@@ -86,7 +86,6 @@ export interface MidiDeviceInfo {
   name: string;
   manufacturer: string;
   state: 'connected' | 'disconnected';
-  isKawai: boolean;
 }
 
 export interface WaitModeState {

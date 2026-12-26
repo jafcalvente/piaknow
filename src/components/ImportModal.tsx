@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileMusic, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { checkOmrHealth, downloadCleanedMxl, type OmrHealthStatus } from '../music/pdfOmrClient';
 import { BUILT_IN_SCORES } from '../samples/builtInScores';
 import type { ParsedScore } from '../types/music';
@@ -11,6 +12,7 @@ interface ImportFileOptions {
 interface ImportModalProps {
   open: boolean;
   onClose: () => void;
+  language: Language;
   activeScoreId: string;
   savedScores: ParsedScore[];
   onSelectSaved: (id: string) => void;
@@ -51,6 +53,7 @@ function attachClosedByFallback(dialog: HTMLDialogElement): () => void {
 export function ImportModal({
   open,
   onClose,
+  language,
   activeScoreId,
   savedScores,
   onSelectSaved,
@@ -58,6 +61,8 @@ export function ImportModal({
   onSelectBuiltIn,
   onImportFile,
 }: ImportModalProps) {
+  const t = TRANSLATIONS[language].importModal;
+  const builtInTranslations = TRANSLATIONS[language].builtInScores;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -113,9 +118,7 @@ export function ImportModal({
       await onImportFile(file, isPdf && pdfSheets.trim() ? { sheets: pdfSheets.trim() } : undefined);
       dialogRef.current?.close();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'No se pudo cargar el archivo seleccionado.',
-      );
+      setError(err instanceof Error ? err.message : t.genericImportError);
     } finally {
       setImporting(false);
       setImportingPdf(false);
@@ -133,10 +136,10 @@ export function ImportModal({
         <div className="dialog-header">
           <h1 id="import-dialog-title" className="dialog-title">
             <FileMusic size={18} color="#38bdf8" aria-hidden="true" />
-            Importar partitura o elegir pieza
+            {t.title}
           </h1>
           <form method="dialog">
-            <button type="submit" className="btn btn-icon" aria-label="Cerrar ventana">
+            <button type="submit" className="btn btn-icon" aria-label={t.closeAria}>
               <X size={16} aria-hidden="true" />
             </button>
           </form>
@@ -158,7 +161,7 @@ export function ImportModal({
             onClick={() => fileInputRef.current?.click()}
             role="button"
             tabIndex={0}
-            aria-label="Seleccionar archivo MusicXML o MIDI"
+            aria-label={t.dropzoneAria}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -169,15 +172,15 @@ export function ImportModal({
             <Upload size={26} color="#38bdf8" aria-hidden="true" />
             <p className="dropzone-title">
               {importingPdf
-                ? 'Analizando PDF con Audiveris en tu Mac… puede tardar 15–60 s'
+                ? t.analyzingPdf
                 : importing
-                  ? 'Procesando partitura en el navegador…'
-                  : 'Arrastra aquí tu archivo o haz clic para seleccionarlo'}
+                  ? t.processingFile
+                  : t.dropzonePrompt}
             </p>
             <p className="dropzone-sub">
-              Formatos compatibles: <strong>.pdf</strong> (vía Audiveris local),{' '}
-              <strong>.musicxml</strong>, <strong>.xml</strong>, <strong>.mxl</strong> y{' '}
-              <strong>.mid / .midi</strong>
+              {t.dropzoneFormatsLead} <strong>.pdf</strong> {t.dropzonePdfNote},{' '}
+              <strong>.musicxml</strong>, <strong>.xml</strong>, <strong>.mxl</strong>{' '}
+              {t.dropzoneFormatsAnd} <strong>.mid / .midi</strong>
             </p>
             <input
               ref={fileInputRef}
@@ -220,12 +223,12 @@ export function ImportModal({
                 />
                 <span>
                   {checkingOmr
-                    ? 'Comprobando motor PDF local (127.0.0.1:3001)…'
+                    ? t.omrChecking
                     : omrStatus?.online && omrStatus?.available
-                      ? 'Motor PDF local (Audiveris) listo en tu Mac.'
+                      ? t.omrReady
                       : omrStatus?.online && !omrStatus?.available
-                        ? 'Servidor OMR activo, pero Audiveris no está instalado en /Applications.'
-                        : 'Motor PDF local apagado — ejecuta npm run omr-server en tu Mac para convertir PDFs.'}
+                        ? t.omrMissingApp
+                        : t.omrOffline}
                 </span>
               </div>
               <button
@@ -234,10 +237,10 @@ export function ImportModal({
                 style={{ height: '26px', fontSize: '0.7rem', flexShrink: 0 }}
                 onClick={() => void refreshOmrStatus()}
                 disabled={checkingOmr}
-                title="Volver a comprobar el servidor PDF local"
+                title={t.retryTitle}
               >
                 <RefreshCw size={12} aria-hidden="true" />
-                Reintentar
+                {t.retryBtn}
               </button>
             </div>
 
@@ -254,14 +257,14 @@ export function ImportModal({
                 }}
               >
                 <label htmlFor="pdf-sheets-input" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                  Páginas PDF (opcional, ej. <code>1-7</code>):
+                  {t.pdfPagesLabel} <code>{t.pdfPagesExample}</code>):
                 </label>
                 <input
                   id="pdf-sheets-input"
                   type="text"
                   value={pdfSheets}
                   onChange={(e) => setPdfSheets(e.target.value)}
-                  placeholder="Automático"
+                  placeholder={t.pdfPagesPlaceholder}
                   disabled={importing}
                   style={{
                     width: '108px',
@@ -276,7 +279,7 @@ export function ImportModal({
                   }}
                 />
                 <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-                  Si lo dejas vacío, PiaKnow omite automáticamente portadas sin pentagramas.
+                  {t.pdfPagesHint}
                 </span>
               </div>
             )}
@@ -294,7 +297,7 @@ export function ImportModal({
                   letterSpacing: '0.04em',
                 }}
               >
-                Mi biblioteca (guardadas en este dispositivo · {savedScores.length})
+                {t.savedSectionTitle(savedScores.length)}
               </div>
               <div className="library-grid">
                 {savedScores.map((item) => {
@@ -320,7 +323,7 @@ export function ImportModal({
                         <span className="library-card-title">{item.title}</span>
                         <span className="library-card-sub">{item.composer}</span>
                         <span className="library-card-sub" style={{ color: 'var(--hit-color)' }}>
-                          {fmt} · {item.measures.length} compases
+                          {fmt} · {t.measuresCount(item.measures.length)}
                         </span>
                       </button>
                       <div className="library-card-actions">
@@ -328,8 +331,8 @@ export function ImportModal({
                           type="button"
                           className="btn btn-icon"
                           style={{ width: '28px', height: '28px' }}
-                          aria-label={`Descargar ${item.title} en .mxl`}
-                          title="Descargar .mxl para pasarlo a tu tablet"
+                          aria-label={t.downloadMxlAria(item.title)}
+                          title={t.downloadMxlTitle}
                           onClick={() => void downloadCleanedMxl(item)}
                         >
                           <Download size={13} aria-hidden="true" />
@@ -338,8 +341,8 @@ export function ImportModal({
                           type="button"
                           className="btn btn-icon btn-danger-ghost"
                           style={{ width: '28px', height: '28px' }}
-                          aria-label={`Eliminar ${item.title}`}
-                          title="Eliminar de este dispositivo"
+                          aria-label={t.deleteAria(item.title)}
+                          title={t.deleteTitle}
                           onClick={() => onDeleteSaved(item.id)}
                         >
                           <Trash2 size={13} aria-hidden="true" />
@@ -359,9 +362,8 @@ export function ImportModal({
               lineHeight: 1.4,
             }}
           >
-            Las partituras que importes se guardan de forma privada en este navegador (no se suben a
-            GitHub). Para llevar una canción a tu tablet junto al piano, pulsa{' '}
-            <strong>Descargar .mxl</strong> e impórtala una vez en la tablet.
+            {t.privacyNotePrefix} <strong>{t.privacyNoteHighlight}</strong>{' '}
+            {t.privacyNoteSuffix}
           </div>
 
           <div>
@@ -375,26 +377,32 @@ export function ImportModal({
                 letterSpacing: '0.04em',
               }}
             >
-              Biblioteca integrada
+              {t.builtInSectionTitle}
             </div>
             <div className="library-grid">
-              {BUILT_IN_SCORES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`library-card ${item.id === activeScoreId ? 'active' : ''}`}
-                  onClick={() => {
-                    onSelectBuiltIn(item.id);
-                    dialogRef.current?.close();
-                  }}
-                >
-                  <span className="library-card-title">{item.title}</span>
-                  <span className="library-card-sub">{item.composer}</span>
-                  <span className="library-card-sub" style={{ color: 'var(--rh-color)' }}>
-                    {item.subtitle} · {item.difficulty}
-                  </span>
-                </button>
-              ))}
+              {BUILT_IN_SCORES.map((item) => {
+                const localized = builtInTranslations[item.id];
+                const title = localized?.title ?? item.title;
+                const subtitle = localized?.subtitle ?? item.subtitle;
+                const difficulty = localized?.difficulty ?? item.difficulty;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`library-card ${item.id === activeScoreId ? 'active' : ''}`}
+                    onClick={() => {
+                      onSelectBuiltIn(item.id);
+                      dialogRef.current?.close();
+                    }}
+                  >
+                    <span className="library-card-title">{title}</span>
+                    <span className="library-card-sub">{item.composer}</span>
+                    <span className="library-card-sub" style={{ color: 'var(--rh-color)' }}>
+                      {subtitle} · {difficulty}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -402,7 +410,7 @@ export function ImportModal({
         <div className="dialog-footer">
           <form method="dialog">
             <button type="submit" className="btn" autoFocus>
-              Cerrar
+              {t.closeBtn}
             </button>
           </form>
         </div>

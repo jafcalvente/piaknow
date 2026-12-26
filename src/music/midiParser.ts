@@ -1,7 +1,7 @@
 import { Midi } from '@tonejs/midi';
 import type { Hand, MeasureInfo, ParsedScore, PianoNote } from '../types/music';
 import { midiToMusicXml } from './midiToMusicXml';
-import { KAWAI_MAX_MIDI, KAWAI_MIN_MIDI } from './pianoLayout';
+import { PIANO_MAX_MIDI, PIANO_MIN_MIDI } from './pianoLayout';
 
 export function parseMidiFile(
   buffer: ArrayBuffer,
@@ -57,7 +57,7 @@ export function parseMidiFile(
     const isRightName = /\b(right|rh|treble|melody|mano derecha)\b/i.test(track.name);
 
     for (const n of track.notes) {
-      const pitch = Math.max(KAWAI_MIN_MIDI, Math.min(KAWAI_MAX_MIDI, Math.round(n.midi)));
+      const pitch = Math.max(PIANO_MIN_MIDI, Math.min(PIANO_MAX_MIDI, Math.round(n.midi)));
       let hand: Hand;
       if (isLeftName && !isRightName) {
         hand = 'left';

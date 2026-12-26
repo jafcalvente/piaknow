@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   computePianoLayout,
   computeSongKeyRange,
-  KAWAI_MAX_MIDI,
-  KAWAI_MIN_MIDI,
+  PIANO_MAX_MIDI,
+  PIANO_MIN_MIDI,
 } from '../pianoLayout';
 
 describe('pianoLayout', () => {
-  it('computes exact 88 keys (52 white + 36 black) for the Kawai KDP 120', () => {
-    const layout = computePianoLayout(KAWAI_MIN_MIDI, KAWAI_MAX_MIDI);
+  it('computes exact 88 keys (52 white + 36 black) for a standard 88-key piano', () => {
+    const layout = computePianoLayout(PIANO_MIN_MIDI, PIANO_MAX_MIDI);
     expect(layout.keys).toHaveLength(88);
     expect(layout.whiteCount).toBe(52);
     expect(layout.blackCount).toBe(36);
@@ -33,8 +33,8 @@ describe('pianoLayout', () => {
 
   it('expands song range cleanly to white-key bounds within [21, 108]', () => {
     const range = computeSongKeyRange(61, 73, 2);
-    expect(range.minMidi).toBeGreaterThanOrEqual(KAWAI_MIN_MIDI);
-    expect(range.maxMidi).toBeLessThanOrEqual(KAWAI_MAX_MIDI);
+    expect(range.minMidi).toBeGreaterThanOrEqual(PIANO_MIN_MIDI);
+    expect(range.maxMidi).toBeLessThanOrEqual(PIANO_MAX_MIDI);
     expect(range.maxMidi - range.minMidi).toBeGreaterThanOrEqual(24);
   });
 });

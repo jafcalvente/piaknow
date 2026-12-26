@@ -1,3 +1,4 @@
+import type { Language } from '../i18n/translations';
 import type { KeyboardViewMode, NoteNamingMode, ParsedScore } from '../types/music';
 
 const DB_NAME = 'piaknow-library-v1';
@@ -13,6 +14,7 @@ interface StoredScoreRecord {
 }
 
 export interface UiPrefs {
+  language: Language;
   noteNamingMode: NoteNamingMode;
   keyboardViewMode: KeyboardViewMode;
   showSheetMusic: boolean;
@@ -174,6 +176,9 @@ export function loadUiPrefs(): Partial<UiPrefs> {
     if (!raw) return {};
     const data = JSON.parse(raw) as Partial<UiPrefs>;
     const prefs: Partial<UiPrefs> = {};
+    if (data.language === 'es' || data.language === 'en') {
+      prefs.language = data.language;
+    }
     if (
       data.noteNamingMode === 'solfege' ||
       data.noteNamingMode === 'letter' ||
